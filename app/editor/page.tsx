@@ -68,7 +68,7 @@ export default function EditorPage() {
     if (!source) return;
     setBusy(true);
     setProgress(0);
-    setMessage("Menyiapkan mesin render…");
+    setMessage("Menyiapkan mesin render kompatibel…");
     setResultUrl("");
     try {
       const [{ FFmpeg }, { fetchFile, toBlobURL }] = await Promise.all([
@@ -80,7 +80,7 @@ export default function EditorPage() {
       ffmpeg.on("log", ({ message: log }: { message: string }) => {
         if (log.includes("frame=") || log.includes("Output")) setMessage("Sedang merender video…");
       });
-      const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd";
+      const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core-st@0.11.1/dist";
       await ffmpeg.load({
         coreURL: await toBlobURL(baseURL + "/ffmpeg-core.js", "text/javascript"),
         wasmURL: await toBlobURL(baseURL + "/ffmpeg-core.wasm", "application/wasm"),
@@ -152,7 +152,7 @@ export default function EditorPage() {
       setProgress(100);
       ffmpeg.terminate();
     } catch (err) {
-      setMessage("Render gagal: " + (err instanceof Error ? err.message : String(err)));
+      setMessage("Render gagal: " + (err instanceof Error ? err.message : String(err)) + ". Jika masih gagal, muat ulang halaman lalu coba lagi.");
     } finally {
       setBusy(false);
     }
