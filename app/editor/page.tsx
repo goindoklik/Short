@@ -8,7 +8,7 @@ type MediaFile = File | null;
 export default function EditorPage() {
   const [source, setSource] = useState<MediaFile>(null);
   const [music, setMusic] = useState<MediaFile>(null);
-  const [subtitle, setSubtitle] = useState<MediaFile>(null);
+  const [lyrics, setLyrics] = useState("");
   const [headline, setHeadline] = useState("");
   const [duration, setDuration] = useState("30");
   const [previewUrl, setPreviewUrl] = useState("");
@@ -21,6 +21,22 @@ export default function EditorPage() {
   const sourceIsVideo = !!source && source.type.startsWith("video/");
   const canRender = !!source && !busy;
   const sourceSize = useMemo(() => source ? (source.size / 1024 / 1024).toFixed(1) + " MB" : "", [source]);
+  const lyricLines = useMemo(() => lyrics.split("\n").map(line => line.trim()).filter(Boolean), [lyrics]);
+
+  function toSrtTime(seconds: number) {
+    const ms = Math.max(0, Math.round(seconds * 1000));
+    const hours = Math.floor(ms / 3600000);
+    const minutes = Math.floor((ms % 3600000) / 60000);
+    const secs = Math.floor((ms % 60000) / 1000);
+    const millis = ms % 1000;
+    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")},${String(millis).padStart(3, "0")}`;
+  }
+
+  function makeSrt() {
+    const total = Number(duration);
+    const slot = total / Math.max(1, lyricLines.length);
+    return lyricLines.map((line, index) => `${index + 1}\n${toSrtTime(index * slot)} --> ${toSrtTime((index + 1) * slot)}\n${line}`).join("\n\n");
+  }
 
   useEffect(() => {
     if (!source) { setPreviewUrl(""); return; }
@@ -78,7 +94,7 @@ export default function EditorPage() {
         const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
         await ffmpeg.writeFile("music." + audioExt, await fetchFile(music));
       }
-      if (subtitle) await ffmpeg.writeFile("captions.srt", await fetchFile(subtitle));
+      if (lyricLines.length) await ffmpeg.writeFile("captions.srt", new TextEncoder().encode(makeSrt()));
 
       const canvas = document.createElement("canvas");
       canvas.width = 1080;
@@ -114,7 +130,7 @@ export default function EditorPage() {
       args.push("-i", "overlay.png");
       const overlayIndex = music ? "2:v" : "1:v";
       const filters = ["scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920"];
-      if (subtitle) filters.push("subtitles=captions.srt");
+      if (lyricLines.length) filters.push("subtitles=captions.srt:force_style=FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=150");
       args.push(
         "-filter_complex",
         "[0:v]" + filters.join(",") + "[base];[base][" + overlayIndex + "]overlay=0:0:format=auto[v]",
@@ -172,14 +188,14 @@ export default function EditorPage() {
             <label>Musik / audio
               <input type="file" accept="audio/*" onChange={e => setMusic(e.target.files?.[0] || null)} />
             </label>
-            <label className="wide">File subtitle (.srt)
-              <input type="file" accept=".srt,text/plain" onChange={e => setSubtitle(e.target.files?.[0] || null)} />
+            <label className="wide">Lirik / subtitle (satu baris per kemunculan)
+              <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} placeholder={"Masukkan lirik di sini. Pisahkan setiap baris dengan Enter.\n\nContoh:\nKamu membuatku bahagia\nHadirmu begitu berarti\nAku ingin selalu bersamamu"} />
             </label>
             <label className="wide">Teks utama di video
               <textarea value={headline} onChange={e => setHeadline(e.target.value)} placeholder="Tulis kalimat utama yang ingin ditampilkan…" />
             </label>
           </div>
-          <p className="editorHint">Teks utama ditampilkan di bagian atas video. Subtitle SRT akan dibakar ke dalam video saat render.</p>
+          <p className="editorHint">Teks utama tampil di bagian atas. Lirik otomatis dibagi rata sepanjang durasi video; setiap baris muncul bergantian dan menyatu permanen ke MP4. {lyricLines.length} baris lirik terdeteksi.</p>
           <button className="primary renderButton" disabled={!canRender} onClick={renderVideo}>{busy ? "Sedang merender…" : "Render video MP4"}</button>
           {busy && <div className="renderProgress"><div><span>Proses render</span><b>{progress}%</b></div><div className="progressTrack"><i style={{ width: progress + "%" }} /></div></div>}
           <p className="editorMessage">{message}</p>
@@ -192,7 +208,7 @@ export default function EditorPage() {
             {headline && <div className="previewHeadline">{headline}</div>}
           </div>
           {music && <p className="fileSelected">♫ Audio: {music.name}</p>}
-          {subtitle && <p className="fileSelected">CC Subtitle: {subtitle.name}</p>}
+          {lyricLines.length > 0 && <div className="fileSelected">CC {lyricLines.length} baris lirik · {duration} detik</div>}
           {resultUrl && <div className="exportResult"><div><b>MP4 selesai dibuat</b><small>{resultName}</small></div><a className="primary downloadButton" href={resultUrl} download={resultName}>Unduh MP4</a></div>}
         </section>
       </div>
