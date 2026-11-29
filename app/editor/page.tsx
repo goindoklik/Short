@@ -62,7 +62,7 @@ export default function EditorPage() {
         setProgress(Math.max(0, Math.min(100, Math.round(ratio * 100))));
       });
       ffmpeg.setLogger(({ message: log }: { message: string }) => {
-        if (log.includes("frame=") || log.includes("Output")) setMessage("Sedang merender video…");
+        if (typeof log === "string" && (log.includes("frame=") || log.includes("Output"))) setMessage("Sedang merender video…");
       });
       setMessage("Memuat mesin render kompatibel tanpa SIMD…");
       await ffmpeg.load();
