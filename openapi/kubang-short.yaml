@@ -41,15 +41,47 @@ paths:
                 notes: { type: string }
       responses:
         '201': { description: Short dibuat. }
-  /api/shorts/{id}:
-    parameters:
-      - in: path
-        name: id
+  /api/shorts:
+    get:
+      operationId: listShorts
+      summary: Daftar video Shorts
+      parameters:
+        - in: query
+          name: id
+          schema: { type: string, format: uuid }
+          description: Isi untuk mengambil satu Short.
+      responses:
+        '200':
+          description: Daftar atau satu Short.
+    post:
+      operationId: createShort
+      summary: Membuat catatan Short baru di Daftar Short
+      requestBody:
         required: true
-        schema: { type: string, format: uuid }
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                hashtags: { type: string }
+                tags: { type: string }
+                stage:
+                  type: string
+                  enum: [Ide, Produksi, Subtitle, Siap Upload, Terjadwal, Terbit]
+                notes: { type: string }
+      responses:
+        '201': { description: Short dibuat. }
     patch:
       operationId: updateShort
       summary: Mengubah metadata dan status Short
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
@@ -72,6 +104,11 @@ paths:
       operationId: deleteShort
       summary: Menghapus Short dan file MP4 terkait
       description: Wajib mengirim confirm=true. Tindakan ini tidak dapat dibatalkan.
+      parameters:
+        - in: query
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
