@@ -9,7 +9,6 @@ export default function EditorPage() {
   const [source, setSource] = useState<MediaFile>(null);
   const [music, setMusic] = useState<MediaFile>(null);
   const [lyrics, setLyrics] = useState("");
-  const [headline, setHeadline] = useState("");
   const [duration, setDuration] = useState("30");
   const [previewUrl, setPreviewUrl] = useState("");
   const [busy, setBusy] = useState(false);
@@ -48,21 +47,6 @@ export default function EditorPage() {
   useEffect(() => () => {
     if (resultUrl) URL.revokeObjectURL(resultUrl);
   }, [resultUrl]);
-
-  function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number) {
-    const words = text.split(/\s+/);
-    const lines: string[] = [];
-    let line = "";
-    for (const word of words) {
-      const next = line ? line + " " + word : word;
-      if (ctx.measureText(next).width > maxWidth && line) {
-        lines.push(line);
-        line = word;
-      } else line = next;
-    }
-    if (line) lines.push(line);
-    return lines;
-  }
 
   async function renderVideo() {
     if (!source) return;
@@ -106,30 +90,6 @@ export default function EditorPage() {
       }
       if (lyricLines.length) await ffmpeg.writeFile("captions.srt", new TextEncoder().encode(makeSrt()));
 
-      const canvas = document.createElement("canvas");
-      canvas.width = 1080;
-      canvas.height = 1920;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) throw new Error("Browser tidak mendukung pembuatan overlay teks.");
-      ctx.clearRect(0, 0, 1080, 1920);
-      if (headline.trim()) {
-        ctx.font = "800 72px Arial";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const lines = wrapText(ctx, headline.trim(), 900);
-        const lineHeight = 92;
-        const startY = 360 - ((lines.length - 1) * lineHeight) / 2;
-        ctx.lineWidth = 10;
-        ctx.strokeStyle = "rgba(0,0,0,.82)";
-        ctx.fillStyle = "#ffffff";
-        lines.forEach((line, i) => {
-          ctx.strokeText(line, 540, startY + i * lineHeight);
-          ctx.fillText(line, 540, startY + i * lineHeight);
-        });
-      }
-      const overlayBlob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Gagal membuat overlay teks.")), "image/png"));
-      await ffmpeg.writeFile("overlay.png", await fetchFile(overlayBlob));
-
       const args: string[] = [];
       if (!sourceIsVideo) args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", sourceName);
       else args.push("-i", sourceName);
@@ -137,15 +97,9 @@ export default function EditorPage() {
         const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
         args.push("-i", "music." + audioExt);
       }
-      args.push("-i", "overlay.png");
-      const overlayIndex = music ? "2:v" : "1:v";
       const filters = ["scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920"];
       if (lyricLines.length) filters.push("subtitles=captions.srt:force_style='FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=150'");
-      args.push(
-        "-filter_complex",
-        "[0:v]" + filters.join(",") + "[base];[base][" + overlayIndex + "]overlay=0:0:format=auto[v]",
-        "-map", "[v]",
-      );
+      args.push("-vf", filters.join(","), "-map", "0:v:0");
       if (music) args.push("-map", "1:a:0?");
       else args.push("-map", "0:a:0?");
       args.push("-t", duration, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "short-final.mp4");
@@ -201,11 +155,8 @@ export default function EditorPage() {
             <label className="wide">Lirik / subtitle (satu baris per kemunculan)
               <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} placeholder={"Masukkan lirik di sini. Pisahkan setiap baris dengan Enter.\n\nContoh:\nKamu membuatku bahagia\nHadirmu begitu berarti\nAku ingin selalu bersamamu"} />
             </label>
-            <label className="wide">Teks utama di video
-              <textarea value={headline} onChange={e => setHeadline(e.target.value)} placeholder="Tulis kalimat utama yang ingin ditampilkan…" />
-            </label>
           </div>
-          <p className="editorHint">Teks utama tampil di bagian atas. Lirik otomatis dibagi rata sepanjang durasi video; setiap baris muncul bergantian dan menyatu permanen ke MP4. {lyricLines.length} baris lirik terdeteksi.</p>
+          <p className="editorHint">Lirik otomatis dibagi rata sepanjang durasi video; setiap baris muncul bergantian dan menyatu permanen ke MP4. {lyricLines.length} baris lirik terdeteksi.</p>
           <button className="primary renderButton" disabled={!canRender} onClick={renderVideo}>{busy ? "Sedang merender…" : "Render video MP4"}</button>
           {busy && <div className="renderProgress"><div><span>Proses render</span><b>{progress}%</b></div><div className="progressTrack"><i style={{ width: progress + "%" }} /></div></div>}
           <p className="editorMessage">{message}</p>
@@ -215,7 +166,6 @@ export default function EditorPage() {
           <div className="panelHead"><div><h2>2. Pratinjau</h2><p>Periksa bahan sebelum diekspor.</p></div></div>
           <div className="shortPreview">
             {previewUrl && sourceIsVideo ? <video src={previewUrl} controls playsInline /> : previewUrl ? <img src={previewUrl} alt="Pratinjau bahan video" /> : <div className="previewEmpty"><span>▶</span><b>Pratinjau 9:16</b><small>Video atau gambar akan tampil di sini</small></div>}
-            {headline && <div className="previewHeadline">{headline}</div>}
           </div>
           {music && <p className="fileSelected">♫ Audio: {music.name}</p>}
           {lyricLines.length > 0 && <div className="fileSelected">CC {lyricLines.length} baris lirik · {duration} detik</div>}
