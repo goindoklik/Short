@@ -245,6 +245,7 @@ export default function EditorPage() {
             <div><h2>Pratinjau teks</h2><p>Contoh tampilan kutipan pada video vertikal.</p></div>
           </div>
           <div className="shortPreview quotePreview">
+            {backgroundUrl ? <video src={backgroundUrl} autoPlay loop muted playsInline onLoadedMetadata={event => { const d = event.currentTarget.duration; if (Number.isFinite(d) && d > 0) setBackgroundDuration(Math.round(d * 10) / 10); }} /> : null}
             <div className="quotePreviewText">{quoteLines[0] || "Kata bijak pertama akan tampil di sini."}</div>
             <span className="quotePreviewBrand">KUBANG KATA</span>
           </div>
@@ -254,8 +255,8 @@ export default function EditorPage() {
               : "Belum ada teks yang dimasukkan."}
           </div>
           <div className="exportResult">
-            <b>Langkah berikutnya</b>
-            <small>Setelah koneksi berhasil, hitung estimasi biaya terlebih dahulu. Tahap ini hanya memeriksa harga; belum membuat video atau memotong saldo.</small>
+            <b>Sistem background looping</b>
+            <small>Pratinjau ini memutar satu klip berulang. Tahap ekspor MP4 final yang menggabungkan background, teks, dan musik belum tersedia di editor saat ini.</small>
           </div>
         </section>
       </div>
