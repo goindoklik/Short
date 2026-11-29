@@ -37,7 +37,9 @@ export async function onRequest(context: PagesContext): Promise<Response> {
   let upstreamMethod = method;
   let body: string | undefined;
 
-  if (parts.length === 1 && parts[0] === "models" && method === "GET") {
+  if (parts.length === 1 && parts[0] === "balance" && method === "GET") {
+    upstreamPath = "/balance";
+  } else if (parts.length === 1 && parts[0] === "models" && method === "GET") {
     upstreamPath = "/models";
     const kind = url.searchParams.get("kind");
     if (kind === "video" || kind === "image") upstreamPath += "?kind=" + kind;
