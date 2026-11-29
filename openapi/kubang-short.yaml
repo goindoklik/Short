@@ -11,48 +11,13 @@ paths:
   /api/shorts:
     get:
       operationId: listShorts
-      summary: Daftar video Shorts
+      summary: Daftar video Shorts atau mengambil satu berdasarkan id
       parameters:
         - in: query
           name: id
           schema: { type: string, format: uuid }
-          description: Isi untuk mengambil satu Short.
       responses:
-        '200':
-          description: Daftar atau satu Short.
-    post:
-      operationId: createShort
-      summary: Membuat catatan Short baru di Daftar Short
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [title]
-              properties:
-                title: { type: string }
-                description: { type: string }
-                hashtags: { type: string }
-                tags: { type: string }
-                stage:
-                  type: string
-                  enum: [Ide, Produksi, Subtitle, Siap Upload, Terjadwal, Terbit]
-                notes: { type: string }
-      responses:
-        '201': { description: Short dibuat. }
-  /api/shorts:
-    get:
-      operationId: listShorts
-      summary: Daftar video Shorts
-      parameters:
-        - in: query
-          name: id
-          schema: { type: string, format: uuid }
-          description: Isi untuk mengambil satu Short.
-      responses:
-        '200':
-          description: Daftar atau satu Short.
+        '200': { description: Daftar atau satu Short. }
     post:
       operationId: createShort
       summary: Membuat catatan Short baru di Daftar Short
