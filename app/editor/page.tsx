@@ -6,7 +6,9 @@ import Link from "next/link";
 export default function EditorPage() {
   const [quotes, setQuotes] = useState("");
   const [backgroundFile, setBackgroundFile] = useState<File | null>(null);
+  const [musicFile, setMusicFile] = useState<File | null>(null);
   const [backgroundUrl, setBackgroundUrl] = useState("");
+  const [musicUrl, setMusicUrl] = useState("");
   const [backgroundDuration, setBackgroundDuration] = useState(10);
   const [targetDuration, setTargetDuration] = useState(30);
 
@@ -19,6 +21,16 @@ export default function EditorPage() {
     setBackgroundUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [backgroundFile]);
+
+  useEffect(() => {
+    if (!musicFile) {
+      setMusicUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(musicFile);
+    setMusicUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [musicFile]);
 
   const quoteLines = useMemo(
     () => quotes.split("\n").map((line) => line.trim()).filter(Boolean),
@@ -33,7 +45,7 @@ export default function EditorPage() {
           <Link href="/" className="editorBack">← Kembali ke dashboard</Link>
           <div className="eyebrow">KUBANG KATA · VIDEO CREATOR</div>
           <h1>Buat Video Kata Bijak</h1>
-          <p className="sub">Masukkan teks dan satu video background. Background akan diulang otomatis mengikuti durasi akhir.</p>
+          <p className="sub">Masukkan teks, video background, dan musik pilihan Anda.</p>
         </div>
         <span className="editorFormat">YOUTUBE SHORTS · 9:16</span>
       </header>
@@ -61,11 +73,11 @@ export default function EditorPage() {
           <div className="panelHead" style={{ marginTop: 25 }}>
             <div>
               <h2>2. Background video</h2>
-              <p>Unggah satu klip dari Google Flow, idealnya 10 detik dan vertikal 9:16.</p>
+              <p>Unggah satu klip dari Google Flow. Video akan diulang otomatis.</p>
             </div>
           </div>
           <div className="formGrid editorForm">
-            <label className="wide">Pilih video background (MP4 atau WebM)
+            <label className="wide">Pilih video background (MP4, WebM, atau MOV)
               <input
                 type="file"
                 accept="video/mp4,video/webm,video/quicktime"
@@ -95,6 +107,28 @@ export default function EditorPage() {
               ? `Dipilih: ${backgroundFile.name}. Background diulang ${loopCount} kali; putaran terakhir dipotong agar tepat ${targetDuration} detik.`
               : "Belum ada background dipilih."}
           </p>
+
+          <div className="panelHead" style={{ marginTop: 25 }}>
+            <div>
+              <h2>3. Musik latar</h2>
+              <p>Gunakan musik sendiri agar sesuai dengan suasana kata bijak.</p>
+            </div>
+          </div>
+          <div className="formGrid editorForm">
+            <label className="wide">Pilih file musik (MP3, WAV, atau M4A)
+              <input
+                type="file"
+                accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac"
+                onChange={(event) => setMusicFile(event.target.files?.[0] || null)}
+              />
+            </label>
+          </div>
+          <p className="editorHint">
+            {musicFile ? `Musik dipilih: ${musicFile.name}` : "Belum ada musik dipilih."}
+          </p>
+          {musicUrl && (
+            <audio controls preload="metadata" src={musicUrl} style={{ width: "100%", marginTop: 8 }} />
+          )}
         </section>
 
         <section className="panel editorPanel previewPanel">
@@ -135,12 +169,12 @@ export default function EditorPage() {
               : "Pilih satu video background untuk melihat pratinjau."}
           </div>
           <div className="exportResult">
-            <b>Pengaturan looping</b>
-            <small>Satu video background akan diputar berulang sampai durasi akhir yang dipilih. Ekspor MP4 final, animasi teks, dan musik akan menjadi tahap berikutnya.</small>
+            <b>Pengaturan video</b>
+            <small>Background akan diulang sampai durasi akhir. File musik yang Anda pilih akan digunakan sebagai audio video saat fitur ekspor MP4 diaktifkan.</small>
           </div>
         </section>
       </div>
-      <p className="editorFootnote">Pratinjau looping berjalan langsung di browser. Tidak menggunakan API video berbayar.</p>
+      <p className="editorFootnote">Pratinjau berjalan langsung di browser. Tidak menggunakan API video berbayar.</p>
     </main>
   );
 }
