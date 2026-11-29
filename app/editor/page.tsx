@@ -2,6 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { createClient } from "@supabase/supabase-js";
+
+function supabaseClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  return url && key ? createClient(url, key) : null;
+}
 
 export default function EditorPage() {
   const [quotes, setQuotes] = useState("");
@@ -15,6 +22,8 @@ export default function EditorPage() {
   const [renderStatus, setRenderStatus] = useState("");
   const [renderProgress, setRenderProgress] = useState(0);
   const [downloadUrl, setDownloadUrl] = useState("");
+  const [savedShortId, setSavedShortId] = useState("");
+  const [saveStatus, setSaveStatus] = useState("");
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -237,6 +246,43 @@ export default function EditorPage() {
       setRenderProgress(100);
       setRenderStatus("Selesai. Video MP4 siap diunduh.");
       ffmpeg.exit();
+
+      // Simpan hasil MP4 ke Supabase agar otomatis muncul di Daftar Short.
+      setSaveStatus("Menyimpan video ke Daftar Short...");
+      try {
+        const supabase = supabaseClient();
+        if (!supabase) throw new Error("Koneksi Supabase belum dikonfigurasi.");
+        const { data: authData, error: authError } = await supabase.auth.getUser();
+        if (authError || !authData.user) {
+          throw new Error("Silakan masuk melalui dashboard terlebih dahulu, lalu buat video kembali agar tersimpan.");
+        }
+        const userId = authData.user.id;
+        const filePath = `${userId}/${crypto.randomUUID()}.mp4`;
+        const { error: uploadError } = await supabase.storage.from("short-videos").upload(filePath, mp4Blob, {
+          contentType: "video/mp4",
+          cacheControl: "3600",
+          upsert: false
+        });
+        if (uploadError) throw uploadError;
+        const { data: row, error: insertError } = await supabase.from("shorts").insert({
+          user_id: userId,
+          title: `Short Baru ${new Date().toLocaleString("id-ID")}`,
+          stage: "Siap Upload",
+          video_url: filePath,
+          description: null,
+          hashtags: null,
+          tags: null
+        }).select("id").single();
+        if (insertError) {
+          await supabase.storage.from("short-videos").remove([filePath]);
+          throw insertError;
+        }
+        setSavedShortId(row.id);
+        setSaveStatus("Video berhasil disimpan. Silakan lengkapi judul, deskripsi, hashtag, dan tag di Daftar Short.");
+      } catch (saveError) {
+        const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
+        setSaveStatus("MP4 sudah siap diunduh, tetapi belum tersimpan: " + message);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
       setRenderStatus("Render gagal: " + message);
@@ -371,6 +417,8 @@ export default function EditorPage() {
             </div>
           )}
           {renderStatus && <p className="editorHint" role="status" style={{ marginTop: 14 }}>{renderStatus}</p>}
+          {saveStatus && <p className="editorHint" role="status">{saveStatus}</p>}
+          {savedShortId && <Link href="/shorts" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 10, textDecoration: "none" }}>Buka Daftar Short</Link>}
           {downloadUrl && (
             <a href={downloadUrl} download="kubang-kata.mp4" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 12, textDecoration: "none" }}>
               Unduh Video MP4
