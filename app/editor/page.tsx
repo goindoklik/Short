@@ -71,7 +71,7 @@ export default function EditorPage() {
     setMessage("Menyiapkan mesin render kompatibel…");
     setResultUrl("");
     try {
-      const [{ FFmpeg }, { fetchFile, toBlobURL }] = await Promise.all([
+      const [{ FFmpeg }, { fetchFile }] = await Promise.all([
         import("@ffmpeg/ffmpeg"),
         import("@ffmpeg/util"),
       ]);
