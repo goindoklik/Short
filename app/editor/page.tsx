@@ -80,7 +80,7 @@ export default function EditorPage() {
       ffmpeg.on("log", ({ message: log }: { message: string }) => {
         if (log.includes("frame=") || log.includes("Output")) setMessage("Sedang merender video…");
       });
-      const baseURL = "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist";
+      const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.11.0/dist/umd";
       const coreResponse = await fetch(baseURL + "/ffmpeg-core.js");
       if (!coreResponse.ok) throw new Error("Gagal mengunduh FFmpeg core JS (" + coreResponse.status + ").");
       const wasmResponse = await fetch(baseURL + "/ffmpeg-core.wasm");
