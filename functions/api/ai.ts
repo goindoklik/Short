@@ -1,10 +1,10 @@
-type Env={OPENAI_API_KEY:string;KUBANG_CHAT_TOKEN:string;SUPABASE_URL:string;NEXT_PUBLIC_SUPABASE_ANON_KEY:string;};
+type Env={OPENAI_API_KEY:string;KUBANG_CHAT_TOKEN:string;SUPABASE_URL?:string;NEXT_PUBLIC_SUPABASE_URL?:string;SUPABASE_ANON_KEY?:string;NEXT_PUBLIC_SUPABASE_ANON_KEY?:string;};
 const j=(v:any,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content-type":"application/json","cache-control":"no-store"}});
 export async function onRequest({request,env}:{request:Request;env:Env}){
  if(request.method!=="POST")return j({error:"Method not allowed"},405);
  if(!env.OPENAI_API_KEY||!env.KUBANG_CHAT_TOKEN)return j({error:"Tambahkan OPENAI_API_KEY dan KUBANG_CHAT_TOKEN di Cloudflare."},503);
- const bearer=request.headers.get("authorization")||"";if(!bearer.startsWith("Bearer ")||!env.SUPABASE_URL||!env.NEXT_PUBLIC_SUPABASE_ANON_KEY)return j({error:"Login diperlukan."},401);
- const verified=await fetch(env.SUPABASE_URL+"/auth/v1/user",{headers:{apikey:env.NEXT_PUBLIC_SUPABASE_ANON_KEY,authorization:bearer}});if(!verified.ok)return j({error:"Sesi login tidak valid."},401);
+ const bearer=request.headers.get("authorization")||"";const supabaseUrl=env.SUPABASE_URL||env.NEXT_PUBLIC_SUPABASE_URL;const anonKey=env.SUPABASE_ANON_KEY||env.NEXT_PUBLIC_SUPABASE_ANON_KEY;if(!bearer.startsWith("Bearer "))return j({error:"Token sesi tidak dikirim oleh halaman Kubang AI. Muat ulang halaman dan masuk kembali."},401);if(!supabaseUrl||!anonKey)return j({error:"Konfigurasi verifikasi login belum lengkap di Cloudflare. Pastikan SUPABASE_URL atau NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_ANON_KEY atau NEXT_PUBLIC_SUPABASE_ANON_KEY tersedia untuk Functions."},503);
+ const verified=await fetch(supabaseUrl+"/auth/v1/user",{headers:{apikey:anonKey,authorization:bearer}});if(!verified.ok)return j({error:"Token sesi ditolak Supabase. Keluar lalu masuk kembali ke Kubang Short."},401);
  const {messages}=await request.json() as {messages:any[]};
  const tools=[{type:"function",function:{name:"list_shorts",description:"Melihat daftar video Shorts yang tersimpan",parameters:{type:"object",properties:{},required:[]}}},{type:"function",function:{name:"create_short",description:"Membuat catatan Short baru",parameters:{type:"object",properties:{title:{type:"string"},description:{type:"string"},hashtags:{type:"string"},tags:{type:"string"}},required:["title"]}}},{type:"function",function:{name:"update_short",description:"Mengubah metadata atau status Short berdasarkan ID",parameters:{type:"object",properties:{id:{type:"string"},title:{type:"string"},description:{type:"string"},hashtags:{type:"string"},tags:{type:"string"},stage:{type:"string"}},required:["id"]}}}];
  const api="https://kubangshort.pages.dev/api/shorts";
