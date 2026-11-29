@@ -25,7 +25,7 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
     else if(tc.function.name==="create_short")result=await call("POST",{...args,stage:"Ide"});
     else if(tc.function.name==="update_short"){const {id,...patch}=args as any;result=await call("PATCH",patch,id);}
     else result={error:"Tool tidak dikenal"};
-    if(result&&typeof result==="object"&&"error" in result)return j({error:String((result as any).error),source:"shorts_api"},503);
+    if(result&&typeof result==="object"&&"error" in result)return j({error:String((result as any).error),missing:Array.isArray((result as any).missing)?(result as any).missing:undefined,source:"shorts_api"},503);
     msgs.push({role:"tool",tool_call_id:tc.id,content:JSON.stringify(result)});
    }
   }
