@@ -17,6 +17,7 @@ create table if not exists public.shorts (
  title text not null,
  description text,
  hashtags text,
+ tags text,
  stage text not null default 'Ide' check(stage in ('Ide','Produksi','Subtitle','Siap Upload','Terjadwal','Terbit')),
  subtitle_url text,
  thumbnail_url text,
