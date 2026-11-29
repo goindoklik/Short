@@ -80,11 +80,21 @@ export default function EditorPage() {
       ffmpeg.on("log", ({ message: log }: { message: string }) => {
         if (log.includes("frame=") || log.includes("Output")) setMessage("Sedang merender video…");
       });
-      const baseURL = "https://cdn.jsdelivr.net/npm/@ffmpeg/core-st@0.11.1/dist";
-      await ffmpeg.load({
-        coreURL: await toBlobURL(baseURL + "/ffmpeg-core.js", "text/javascript"),
-        wasmURL: await toBlobURL(baseURL + "/ffmpeg-core.wasm", "application/wasm"),
-      });
+      const baseURL = "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist";
+      const coreResponse = await fetch(baseURL + "/ffmpeg-core.js");
+      if (!coreResponse.ok) throw new Error("Gagal mengunduh FFmpeg core JS (" + coreResponse.status + ").");
+      const wasmResponse = await fetch(baseURL + "/ffmpeg-core.wasm");
+      if (!wasmResponse.ok) throw new Error("Gagal mengunduh FFmpeg WASM (" + wasmResponse.status + ").");
+      const wasmBytes = new Uint8Array(await wasmResponse.clone().arrayBuffer());
+      if (wasmBytes[0] !== 0x00 || wasmBytes[1] !== 0x61 || wasmBytes[2] !== 0x73 || wasmBytes[3] !== 0x6d) throw new Error("File FFmpeg WASM dari CDN tidak valid.");
+      const coreURL = URL.createObjectURL(await coreResponse.blob());
+      const wasmURL = URL.createObjectURL(new Blob([wasmBytes], { type: "application/wasm" }));
+      try {
+        await ffmpeg.load({ coreURL, wasmURL });
+      } finally {
+        URL.revokeObjectURL(coreURL);
+        URL.revokeObjectURL(wasmURL);
+      }
 
       const extension = source.name.split(".").pop()?.toLowerCase() || (sourceIsVideo ? "mp4" : "jpg");
       const sourceName = "source." + extension;
