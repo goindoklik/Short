@@ -1,155 +1,57 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 
-type MediaFile = File | null;
+type VideoModel = { id: string; name: string; raw: unknown };
+
+function extractModels(payload: any): VideoModel[] {
+  const list = Array.isArray(payload) ? payload :
+    Array.isArray(payload?.models) ? payload.models :
+    Array.isArray(payload?.data) ? payload.data :
+    Array.isArray(payload?.items) ? payload.items : [];
+  return list.map((item: any) => {
+    const id = String(item?.id ?? item?.model ?? item?.model_id ?? "");
+    const name = String(item?.name ?? item?.display_name ?? item?.title ?? id);
+    return { id, name, raw: item };
+  }).filter((item: VideoModel) => item.id);
+}
 
 export default function EditorPage() {
-  const [source, setSource] = useState<MediaFile>(null);
-  const [music, setMusic] = useState<MediaFile>(null);
-  const [lyrics, setLyrics] = useState("");
-  const [duration, setDuration] = useState("30");
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [message, setMessage] = useState("Pilih video atau gambar untuk mulai.");
-  const [resultUrl, setResultUrl] = useState("");
-  const [resultName, setResultName] = useState("");
+  const [quotes, setQuotes] = useState("");
+  const [models, setModels] = useState<VideoModel[]>([]);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [connection, setConnection] = useState<"idle" | "loading" | "ok" | "error">("idle");
+  const [message, setMessage] = useState("Masukkan kata-kata bijak, satu baris untuk setiap tampilan.");
+  const [rawModels, setRawModels] = useState("");
 
-  const sourceIsVideo = !!source && source.type.startsWith("video/");
-  const canRender = !!source && !busy;
-  const sourceSize = useMemo(() => source ? (source.size / 1024 / 1024).toFixed(1) + " MB" : "", [source]);
-  const lyricLines = useMemo(() => lyrics.split("\n").map(line => line.trim()).filter(Boolean), [lyrics]);
+  const quoteLines = useMemo(
+    () => quotes.split("\n").map(line => line.trim()).filter(Boolean),
+    [quotes]
+  );
 
-  async function makeCaptionPng(text: string): Promise<Uint8Array> {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1080;
-    canvas.height = 1920;
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Tidak dapat menyiapkan teks subtitle.");
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.font = "bold 58px Arial";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    const maxWidth = 920;
-    const words = text.split(/\s+/);
-    const lines: string[] = [];
-    let current = "";
-    for (const word of words) {
-      const candidate = current ? current + " " + word : word;
-      if (current && context.measureText(candidate).width > maxWidth) {
-        lines.push(current);
-        current = word;
-      } else current = candidate;
-    }
-    if (current) lines.push(current);
-    const visibleLines = lines.slice(0, 4);
-    const lineHeight = 76;
-    const blockHeight = visibleLines.length * lineHeight;
-    const firstY = 1590 - blockHeight / 2;
-    visibleLines.forEach((line, index) => {
-      const y = firstY + index * lineHeight;
-      context.lineJoin = "round";
-      context.lineWidth = 12;
-      context.strokeStyle = "rgba(0,0,0,0.92)";
-      context.strokeText(line, 540, y, maxWidth);
-      context.fillStyle = "#ffffff";
-      context.fillText(line, 540, y, maxWidth);
-    });
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(value => value ? resolve(value) : reject(new Error("Gagal membuat gambar subtitle.")), "image/png");
-    });
-    return new Uint8Array(await blob.arrayBuffer());
-  }
-
-  useEffect(() => {
-    if (!source) { setPreviewUrl(""); return; }
-    const url = URL.createObjectURL(source);
-    setPreviewUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [source]);
-
-  useEffect(() => () => {
-    if (resultUrl) URL.revokeObjectURL(resultUrl);
-  }, [resultUrl]);
-
-  async function renderVideo() {
-    if (!source) return;
-    setBusy(true);
-    setProgress(0);
-    setMessage("Menyiapkan mesin render kompatibel tanpa SIMD…");
-    setResultUrl("");
+  async function checkConnection() {
+    setConnection("loading");
+    setMessage("Menghubungkan ke AI Era Studio API…");
+    setModels([]);
+    setRawModels("");
     try {
-      const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
-      const corePath = "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js";
-      const ffmpeg = createFFmpeg({ log: true, corePath, mainName: "main" });
-      ffmpeg.setProgress(({ ratio }: { ratio: number }) => {
-        setProgress(Math.max(0, Math.min(100, Math.round(ratio * 100))));
-      });
-      ffmpeg.setLogger(({ message: log }: { message: string }) => {
-        if (typeof log === "string" && (log.includes("frame=") || log.includes("Output"))) setMessage("Sedang merender video…");
-      });
-      setMessage("Memuat mesin render kompatibel tanpa SIMD…");
-      await ffmpeg.load();
-
-      const extension = source.name.split(".").pop()?.toLowerCase() || (sourceIsVideo ? "mp4" : "jpg");
-      const sourceName = "source." + extension;
-      ffmpeg.FS("writeFile", sourceName, await fetchFile(source));
-
-      if (music) {
-        const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
-        ffmpeg.FS("writeFile", "music." + audioExt, await fetchFile(music));
+      const response = await fetch("/api/aiera/models?kind=video", { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload?.error || payload?.message || "Permintaan ke AI Era gagal (" + response.status + ").");
       }
-      const args: string[] = [];
-      if (!sourceIsVideo) args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", sourceName);
-      else args.push("-i", sourceName);
-      if (music) {
-        const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
-        args.push("-i", "music." + audioExt);
-      }
-
-      const sourceInputIndex = 0;
-      const musicInputIndex = music ? 1 : -1;
-      let nextInputIndex = music ? 2 : 1;
-      const filterParts = [
-        `[${sourceInputIndex}:v:0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[base]`
-      ];
-      let currentVideo = "base";
-      const totalDuration = Number(duration);
-      const slotDuration = totalDuration / Math.max(1, lyricLines.length);
-      for (let index = 0; index < lyricLines.length; index++) {
-        const captionName = `caption-${index}.png`;
-        ffmpeg.FS("writeFile", captionName, await makeCaptionPng(lyricLines[index]));
-        args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", captionName);
-        const inputIndex = nextInputIndex++;
-        const outputLabel = `captioned${index}`;
-        const start = (index * slotDuration).toFixed(3);
-        const end = ((index + 1) * slotDuration).toFixed(3);
-        filterParts.push(`[${inputIndex}:v]format=rgba[overlay${index}]`);
-        filterParts.push(`[${currentVideo}][overlay${index}]overlay=0:0:enable='between(t,${start},${end})'[${outputLabel}]`);
-        currentVideo = outputLabel;
-      }
-      args.push("-filter_complex", filterParts.join(";"), "-map", `[${currentVideo}]`);
-      if (musicInputIndex >= 0) args.push("-map", `${musicInputIndex}:a:0?`);
-      else args.push("-map", "0:a:0?");
-      args.push("-t", duration, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "short-final.mp4");
-
-      setMessage("Sedang merender video MP4…");
-      await ffmpeg.run(...args);
-      const data = ffmpeg.FS("readFile", "short-final.mp4");
-      const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(data);
-      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "video/mp4" });
-      const url = URL.createObjectURL(blob);
-      setResultUrl(url);
-      setResultName((source.name.replace(/\.[^.]+$/, "") || "short") + "-final.mp4");
-      setMessage("Selesai. Video MP4 siap diunduh.");
-      setProgress(100);
-      ffmpeg.exit();
-    } catch (err) {
-      setMessage("Render gagal: " + (err instanceof Error ? err.message : String(err)) + ". Jika masih gagal, muat ulang halaman lalu coba lagi.");
-    } finally {
-      setBusy(false);
+      const found = extractModels(payload);
+      setModels(found);
+      setRawModels(JSON.stringify(payload, null, 2));
+      setSelectedModel(found[0]?.id || "");
+      setConnection("ok");
+      setMessage(found.length
+        ? "Terhubung. " + found.length + " model video tersedia dari AI Era."
+        : "Terhubung ke AI Era, tetapi format daftar model belum dikenali. Respons API ditampilkan untuk pemeriksaan.");
+    } catch (error) {
+      setConnection("error");
+      setMessage(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -158,52 +60,78 @@ export default function EditorPage() {
       <header className="editorHeader">
         <div>
           <Link href="/" className="editorBack">← Kembali ke dashboard</Link>
-          <div className="eyebrow">SHORT CREATOR STUDIO</div>
-          <h1>Studio Video Shorts</h1>
-          <p className="sub">Buat video vertikal 9:16 dan ekspor menjadi MP4.</p>
+          <div className="eyebrow">KUBANG KATA · VIDEO CREATOR</div>
+          <h1>Buat Video Kata Bijak</h1>
+          <p className="sub">Cukup masukkan teks. Background video akan dibuat melalui AI Era.</p>
         </div>
-        <span className="editorFormat">9:16 · 1080 × 1920</span>
+        <span className="editorFormat">YOUTUBE SHORTS · 9:16</span>
       </header>
 
       <div className="editorGrid">
         <section className="panel editorPanel">
-          <div className="panelHead"><div><h2>1. Bahan video</h2><p>Unggah satu video atau gambar sebagai latar utama.</p></div></div>
-          <label className="uploadDrop">
-            <span className="uploadIcon">＋</span>
-            <strong>{source ? source.name : "Pilih video atau gambar"}</strong>
-            <small>{source ? sourceSize : "MP4, MOV, WEBM, JPG, PNG, atau WEBP"}</small>
-            <input type="file" accept="video/*,image/jpeg,image/png,image/webp" onChange={e => setSource(e.target.files?.[0] || null)} />
-          </label>
+          <div className="panelHead">
+            <div><h2>1. Teks kata bijak</h2><p>Satu baris untuk setiap tampilan teks.</p></div>
+          </div>
           <div className="formGrid editorForm">
-            <label>Durasi output
-              <select value={duration} onChange={e => setDuration(e.target.value)}>
-                <option value="15">15 detik</option><option value="30">30 detik</option><option value="45">45 detik</option><option value="60">60 detik</option>
-              </select>
-            </label>
-            <label>Musik / audio
-              <input type="file" accept="audio/*" onChange={e => setMusic(e.target.files?.[0] || null)} />
-            </label>
-            <label className="wide">Teks kata bijak (satu baris per tampilan)
-              <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} placeholder={"Masukkan kata-kata bijak. Pisahkan setiap tampilan dengan Enter.\n\nContoh:\nKamu membuatku bahagia\nHadirmu begitu berarti\nAku ingin selalu bersamamu"} />
+            <label className="wide">Daftar kata bijak
+              <textarea
+                value={quotes}
+                onChange={event => setQuotes(event.target.value)}
+                placeholder={"Jangan takut berjalan pelan, takutlah jika berhenti melangkah.\nKetenangan datang saat kita berhenti membandingkan diri.\nHidup tidak harus sempurna untuk tetap bermakna."}
+                style={{ minHeight: 220, lineHeight: 1.7 }}
+              />
             </label>
           </div>
-          <p className="editorHint">Setiap baris teks tampil bergantian sepanjang durasi dan menyatu permanen ke MP4. {lyricLines.length} baris teks terdeteksi.</p>
-          <button className="primary renderButton" disabled={!canRender} onClick={renderVideo}>{busy ? "Sedang merender…" : "Render video MP4"}</button>
-          {busy && <div className="renderProgress"><div><span>Proses render</span><b>{progress}%</b></div><div className="progressTrack"><i style={{ width: progress + "%" }} /></div></div>}
+          <p className="editorHint">{quoteLines.length} baris teks terdeteksi. Setiap baris nantinya dibuatkan background video tersendiri.</p>
+
+          <div className="panelHead" style={{ marginTop: 25 }}>
+            <div><h2>2. Hubungkan AI Era</h2><p>Memeriksa API Key yang disimpan sebagai Cloudflare Secret.</p></div>
+            <span className={"status " + (connection === "ok" ? "connected" : connection === "error" ? "failed" : "")}>
+              {connection === "ok" ? "Terhubung" : connection === "loading" ? "Memeriksa…" : connection === "error" ? "Gagal" : "Belum diperiksa"}
+            </span>
+          </div>
+          <button className="primary renderButton" onClick={checkConnection} disabled={connection === "loading"}>
+            {connection === "loading" ? "Memeriksa koneksi…" : "Periksa koneksi AI Era"}
+          </button>
           <p className="editorMessage">{message}</p>
+
+          {models.length > 0 && (
+            <div className="formGrid editorForm">
+              <label className="wide">Model video yang tersedia
+                <select value={selectedModel} onChange={event => setSelectedModel(event.target.value)}>
+                  {models.map(model => <option key={model.id} value={model.id}>{model.name} ({model.id})</option>)}
+                </select>
+              </label>
+            </div>
+          )}
+          {rawModels && models.length === 0 && (
+            <details className="editorMessage">
+              <summary>Lihat respons daftar model</summary>
+              <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10 }}>{rawModels}</pre>
+            </details>
+          )}
         </section>
 
         <section className="panel editorPanel previewPanel">
-          <div className="panelHead"><div><h2>2. Pratinjau</h2><p>Periksa bahan sebelum diekspor.</p></div></div>
-          <div className="shortPreview">
-            {previewUrl && sourceIsVideo ? <video src={previewUrl} controls playsInline /> : previewUrl ? <img src={previewUrl} alt="Pratinjau bahan video" /> : <div className="previewEmpty"><span>▶</span><b>Pratinjau 9:16</b><small>Video atau gambar akan tampil di sini</small></div>}
+          <div className="panelHead">
+            <div><h2>Pratinjau teks</h2><p>Contoh tampilan kutipan pada video vertikal.</p></div>
           </div>
-          {music && <p className="fileSelected">♫ Audio: {music.name}</p>}
-          {lyricLines.length > 0 && <div className="fileSelected">Teks: {lyricLines.length} baris · {duration} detik</div>}
-          {resultUrl && <div className="exportResult"><div><b>MP4 selesai dibuat</b><small>{resultName}</small></div><a className="primary downloadButton" href={resultUrl} download={resultName}>Unduh MP4</a></div>}
+          <div className="shortPreview quotePreview">
+            <div className="quotePreviewText">{quoteLines[0] || "Kata bijak pertama akan tampil di sini."}</div>
+            <span className="quotePreviewBrand">KUBANG KATA</span>
+          </div>
+          <div className="fileSelected">
+            {quoteLines.length
+              ? "Video akan dibuat per kutipan agar background tiap tampilan berbeda."
+              : "Belum ada teks yang dimasukkan."}
+          </div>
+          <div className="exportResult">
+            <b>Langkah berikutnya</b>
+            <small>Setelah koneksi berhasil, kita aktifkan estimasi biaya dan pembuatan video. Biaya baru dipotong saat Anda menekan tombol Generate.</small>
+          </div>
         </section>
       </div>
-      <p className="editorFootnote">Render dilakukan di browser perangkat Anda. File sumber tidak diunggah ke server saat proses editing.</p>
+      <p className="editorFootnote">API Key tetap berada di server Cloudflare dan tidak dikirim ke browser. Pembuatan video belum dijalankan pada tahap pemeriksaan koneksi ini.</p>
     </main>
   );
 }
