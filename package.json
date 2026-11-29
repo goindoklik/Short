@@ -11,8 +11,8 @@
     "next": "15.5.25",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "@ffmpeg/ffmpeg": "0.12.10",
-    "@ffmpeg/util": "0.12.2"
+    "@ffmpeg/ffmpeg": "0.11.6",
+    "@ffmpeg/core-st": "0.11.1"
   },
   "devDependencies": {
     "typescript": "5.9.2",
