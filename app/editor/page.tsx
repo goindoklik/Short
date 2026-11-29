@@ -127,7 +127,8 @@ export default function EditorPage() {
       setMessage("Sedang merender video MP4…");
       await ffmpeg.exec(args);
       const data = await ffmpeg.readFile("short-final.mp4");
-      const blob = new Blob([data as BlobPart], { type: "video/mp4" });
+      const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(data);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "video/mp4" });
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
       setResultName((source.name.replace(/\.[^.]+$/, "") || "short") + "-final.mp4");
