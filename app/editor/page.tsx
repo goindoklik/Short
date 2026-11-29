@@ -92,7 +92,7 @@ export default function EditorPage() {
       const found = extractModels(payload);
       setModels(found);
       setRawModels(JSON.stringify(payload, null, 2));
-      setSelectedModel(found[0]?.id || "");
+      setSelectedModel(found.find(model => model.id === "wan-3")?.id || found[0]?.id || "");
       setConnection("ok");
       setMessage(found.length
         ? "API Key valid." + balanceText + " " + found.length + " model video tersedia."
