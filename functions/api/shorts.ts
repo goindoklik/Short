@@ -38,8 +38,13 @@ function cleanShort(row: Record<string, unknown>) {
 
 export async function onRequest({ request, env }: { request: Request; env: Env }) {
   if (!authorized(request, env)) return json({ error: "Unauthorized" }, 401);
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.KUBANG_USER_ID) {
-    return json({ error: "API belum dikonfigurasi. Atur SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, dan KUBANG_USER_ID." }, 503);
+  const missing = [
+    !env.SUPABASE_URL ? "SUPABASE_URL" : null,
+    !env.SUPABASE_SERVICE_ROLE_KEY ? "SUPABASE_SERVICE_ROLE_KEY" : null,
+    !env.KUBANG_USER_ID ? "KUBANG_USER_ID" : null,
+  ].filter(Boolean);
+  if (missing.length) {
+    return json({ error: "Konfigurasi Cloudflare belum terbaca.", missing }, 503);
   }
 
   const url = new URL(request.url);
