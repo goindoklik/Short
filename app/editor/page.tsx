@@ -72,8 +72,10 @@ export default function EditorPage() {
     let stream: MediaStream | null = null;
     try {
       const video = previewVideoRef.current;
-      const audio = audioRef.current;
-      if (!video || !audio) throw new Error("Media belum siap. Muat ulang halaman lalu coba lagi.");
+      if (!video) throw new Error("Video background belum siap. Muat ulang halaman lalu coba lagi.");
+      const audio = new Audio(musicUrl);
+      audio.preload = "auto";
+      audio.loop = true;
 
       video.pause();
       video.currentTime = 0;
@@ -230,7 +232,7 @@ export default function EditorPage() {
       );
       setRenderProgress(95);
       const mp4Data = ffmpeg.FS("readFile", "kubang-kata.mp4");
-      const mp4Blob = new Blob([mp4Data.buffer], { type: "video/mp4" });
+      const mp4Blob = new Blob([new Uint8Array(mp4Data).buffer as ArrayBuffer], { type: "video/mp4" });
       setDownloadUrl(URL.createObjectURL(mp4Blob));
       setRenderProgress(100);
       setRenderStatus("Selesai. Video MP4 siap diunduh.");
