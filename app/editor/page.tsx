@@ -55,40 +55,27 @@ export default function EditorPage() {
     setMessage("Menyiapkan mesin render kompatibel…");
     setResultUrl("");
     try {
-      const [{ FFmpeg }, { fetchFile }] = await Promise.all([
-        import("@ffmpeg/ffmpeg"),
-        import("@ffmpeg/util"),
-      ]);
-      const ffmpeg = new FFmpeg();
-      ffmpeg.on("progress", ({ progress: p }: { progress: number }) => setProgress(Math.max(0, Math.min(100, Math.round(p * 100)))));
-      ffmpeg.on("log", ({ message: log }: { message: string }) => {
+      const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
+      const corePath = "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js";
+      const ffmpeg = createFFmpeg({ log: true, corePath, mainName: "main" });
+      ffmpeg.setProgress(({ ratio }: { ratio: number }) => {
+        setProgress(Math.max(0, Math.min(100, Math.round(ratio * 100))));
+      });
+      ffmpeg.setLogger(({ message: log }: { message: string }) => {
         if (log.includes("frame=") || log.includes("Output")) setMessage("Sedang merender video…");
       });
-      const baseURL = "https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd";
-      const coreResponse = await fetch(baseURL + "/ffmpeg-core.js");
-      if (!coreResponse.ok) throw new Error("Gagal mengunduh FFmpeg core JS (" + coreResponse.status + ").");
-      const wasmResponse = await fetch(baseURL + "/ffmpeg-core.wasm");
-      if (!wasmResponse.ok) throw new Error("Gagal mengunduh FFmpeg WASM (" + wasmResponse.status + ").");
-      const wasmBytes = new Uint8Array(await wasmResponse.clone().arrayBuffer());
-      if (wasmBytes[0] !== 0x00 || wasmBytes[1] !== 0x61 || wasmBytes[2] !== 0x73 || wasmBytes[3] !== 0x6d) throw new Error("File FFmpeg WASM dari CDN tidak valid.");
-      const coreURL = URL.createObjectURL(await coreResponse.blob());
-      const wasmURL = URL.createObjectURL(new Blob([wasmBytes], { type: "application/wasm" }));
-      try {
-        await ffmpeg.load({ coreURL, wasmURL });
-      } finally {
-        URL.revokeObjectURL(coreURL);
-        URL.revokeObjectURL(wasmURL);
-      }
+      setMessage("Memuat mesin render kompatibel tanpa SIMD…");
+      await ffmpeg.load();
 
       const extension = source.name.split(".").pop()?.toLowerCase() || (sourceIsVideo ? "mp4" : "jpg");
       const sourceName = "source." + extension;
-      await ffmpeg.writeFile(sourceName, await fetchFile(source));
+      ffmpeg.FS("writeFile", sourceName, await fetchFile(source));
 
       if (music) {
         const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
-        await ffmpeg.writeFile("music." + audioExt, await fetchFile(music));
+        ffmpeg.FS("writeFile", "music." + audioExt, await fetchFile(music));
       }
-      if (lyricLines.length) await ffmpeg.writeFile("captions.srt", new TextEncoder().encode(makeSrt()));
+      if (lyricLines.length) ffmpeg.FS("writeFile", "captions.srt", new TextEncoder().encode(makeSrt()));
 
       const args: string[] = [];
       if (!sourceIsVideo) args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", sourceName);
@@ -105,8 +92,8 @@ export default function EditorPage() {
       args.push("-t", duration, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "short-final.mp4");
 
       setMessage("Sedang merender video MP4…");
-      await ffmpeg.exec(args);
-      const data = await ffmpeg.readFile("short-final.mp4");
+      await ffmpeg.run(...args);
+      const data = ffmpeg.FS("readFile", "short-final.mp4");
       const bytes = data instanceof Uint8Array ? data : new TextEncoder().encode(data);
       const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "video/mp4" });
       const url = URL.createObjectURL(blob);
@@ -114,7 +101,7 @@ export default function EditorPage() {
       setResultName((source.name.replace(/\.[^.]+$/, "") || "short") + "-final.mp4");
       setMessage("Selesai. Video MP4 siap diunduh.");
       setProgress(100);
-      ffmpeg.terminate();
+      ffmpeg.exit();
     } catch (err) {
       setMessage("Render gagal: " + (err instanceof Error ? err.message : String(err)) + ". Jika masih gagal, muat ulang halaman lalu coba lagi.");
     } finally {
