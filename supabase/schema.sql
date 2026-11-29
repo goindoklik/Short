@@ -49,6 +49,7 @@ create table if not exists public.production_tasks (
 );
 
 create index if not exists channels_user_id_idx on public.channels(user_id);
+create unique index if not exists channels_one_per_user_idx on public.channels(user_id);
 create index if not exists shorts_user_id_idx on public.shorts(user_id);
 create index if not exists shorts_channel_id_idx on public.shorts(channel_id);
 create index if not exists shorts_stage_idx on public.shorts(stage);
