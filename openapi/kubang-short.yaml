@@ -1,0 +1,90 @@
+openapi: 3.1.0
+info:
+  title: Kubang Short API
+  version: 1.0.0
+  description: API privat untuk mengelola daftar Shorts milik satu akun Kubang Kata.
+servers:
+  - url: https://kubangshort.pages.dev
+security:
+  - bearerAuth: []
+paths:
+  /api/shorts:
+    get:
+      operationId: listShorts
+      summary: Daftar video Shorts
+      parameters:
+        - in: query
+          name: id
+          schema: { type: string, format: uuid }
+          description: Isi untuk mengambil satu Short.
+      responses:
+        '200':
+          description: Daftar atau satu Short.
+    post:
+      operationId: createShort
+      summary: Membuat catatan Short baru di Daftar Short
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string }
+                description: { type: string }
+                hashtags: { type: string }
+                tags: { type: string }
+                stage:
+                  type: string
+                  enum: [Ide, Produksi, Subtitle, Siap Upload, Terjadwal, Terbit]
+                notes: { type: string }
+      responses:
+        '201': { description: Short dibuat. }
+  /api/shorts/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateShort
+      summary: Mengubah metadata dan status Short
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string }
+                description: { type: string }
+                hashtags: { type: string }
+                tags: { type: string }
+                stage:
+                  type: string
+                  enum: [Ide, Produksi, Subtitle, Siap Upload, Terjadwal, Terbit]
+                scheduled_at: { type: string, format: date-time, nullable: true }
+                notes: { type: string }
+      responses:
+        '200': { description: Short diperbarui. }
+    delete:
+      operationId: deleteShort
+      summary: Menghapus Short dan file MP4 terkait
+      description: Wajib mengirim confirm=true. Tindakan ini tidak dapat dibatalkan.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: boolean, const: true }
+      responses:
+        '200': { description: Short dan file terkait dihapus. }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
