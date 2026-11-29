@@ -70,6 +70,8 @@ export default function EditorPage() {
     }
 
     setRendering(true);
+    setSavedShortId("");
+    setSaveStatus("");
     setRenderProgress(0);
     setRenderStatus("Menyiapkan video dan audio...");
     if (downloadUrl) {
