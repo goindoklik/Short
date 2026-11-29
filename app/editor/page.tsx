@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
 type VideoModel = { id: string; name: string; raw: unknown };
@@ -54,6 +54,19 @@ function extractModels(payload: any): VideoModel[] {
 
 export default function EditorPage() {
   const [quotes, setQuotes] = useState("");
+  const [backgroundFile, setBackgroundFile] = useState<File | null>(null);
+  const [backgroundUrl, setBackgroundUrl] = useState("");
+  const [backgroundDuration, setBackgroundDuration] = useState(10);
+  const [targetDuration, setTargetDuration] = useState(30);
+
+  useEffect(() => {
+    if (!backgroundFile) { setBackgroundUrl(""); return; }
+    const url = URL.createObjectURL(backgroundFile);
+    setBackgroundUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [backgroundFile]);
+
+  const loopCount = backgroundDuration > 0 ? Math.ceil(targetDuration / backgroundDuration) : 0;
   const [models, setModels] = useState<VideoModel[]>([]);
   const [selectedModel, setSelectedModel] = useState("");
   const [connection, setConnection] = useState<"idle" | "loading" | "ok" | "error">("idle");
@@ -144,7 +157,7 @@ export default function EditorPage() {
           <Link href="/" className="editorBack">← Kembali ke dashboard</Link>
           <div className="eyebrow">KUBANG KATA · VIDEO CREATOR</div>
           <h1>Buat Video Kata Bijak</h1>
-          <p className="sub">Cukup masukkan teks. Background video akan dibuat melalui AI Era.</p>
+          <p className="sub">Gunakan satu background video, lalu ulang otomatis sesuai durasi konten.</p>
         </div>
         <span className="editorFormat">YOUTUBE SHORTS · 9:16</span>
       </header>
@@ -164,7 +177,7 @@ export default function EditorPage() {
               />
             </label>
           </div>
-          <p className="editorHint">{quoteLines.length} baris teks terdeteksi. Setiap baris nantinya dibuatkan background video tersendiri.</p>
+          <p className="editorHint">{quoteLines.length} baris teks terdeteksi. Satu background akan dipakai berulang untuk seluruh video.</p>\n\n          <div className="panelHead" style={{ marginTop: 25 }}>\n            <div><h2>2. Background video</h2><p>Unggah satu klip dari Google Flow, idealnya 10 detik dan vertikal 9:16.</p></div>\n          </div>\n          <div className="formGrid editorForm">\n            <label className="wide">Pilih video background (MP4 atau WebM)\n              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={event => { const file = event.target.files?.[0] || null; setBackgroundFile(file); }} />\n            </label>\n            <label>Durasi klip background (detik)\n              <input type="number" min="1" max="120" value={backgroundDuration} onChange={event => setBackgroundDuration(Math.max(1, Number(event.target.value) || 1))} />\n            </label>\n            <label>Durasi video akhir (detik)\n              <select value={targetDuration} onChange={event => setTargetDuration(Number(event.target.value))}>\n                <option value="30">30 detik</option><option value="60">60 detik</option><option value="90">90 detik</option><option value="180">3 menit</option>\n              </select>\n            </label>\n          </div>\n          <p className="editorHint">{backgroundFile ? `File: ${backgroundFile.name}. Klip akan diulang ${loopCount} kali (putaran terakhir dipotong agar pas ${targetDuration} detik).` : "Belum ada background dipilih. Setelah memilih video, pratinjau akan mengulang otomatis."}</p>
 
           <div className="panelHead" style={{ marginTop: 25 }}>
             <div><h2>2. Hubungkan AI Era</h2><p>Memeriksa API Key yang disimpan sebagai Cloudflare Secret.</p></div>
@@ -237,7 +250,7 @@ export default function EditorPage() {
           </div>
           <div className="fileSelected">
             {quoteLines.length
-              ? "Video akan dibuat per kutipan agar background tiap tampilan berbeda."
+              ? (backgroundFile ? `Satu background akan di-loop untuk durasi ${targetDuration} detik.` : "Pilih satu video background untuk pratinjau looping.")
               : "Belum ada teks yang dimasukkan."}
           </div>
           <div className="exportResult">
@@ -246,7 +259,7 @@ export default function EditorPage() {
           </div>
         </section>
       </div>
-      <p className="editorFootnote">API Key tetap berada di server Cloudflare dan tidak dikirim ke browser. Pembuatan video belum dijalankan pada tahap pemeriksaan koneksi ini.</p>
+      <p className="editorFootnote">API Key tetap berada di server Cloudflare dan tidak dikirim ke browser. Pratinjau looping berjalan lokal di browser; ekspor MP4 final belum diaktifkan.</p>
     </main>
   );
 }
