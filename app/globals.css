@@ -13,3 +13,48 @@
 /* Daftar Short */
 .shortsPage{min-height:100vh;background:#f5f6f8;padding:32px max(16px,5vw);color:#20232b}.shortsWrap{max-width:1240px;margin:auto}.shortsTop{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}.shortsActions{display:flex;gap:9px;flex-wrap:wrap}.shortsButton{border:0;border-radius:10px;padding:11px 15px;background:#6356d9;color:#fff;text-decoration:none;font:700 12px 'DM Sans',sans-serif;cursor:pointer}.shortsButton.secondary{background:#fff;color:#6356d9;border:1px solid #e4e2f2}.shortsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:16px}.shortCard{background:#fff;border:1px solid #e9eaf0;border-radius:15px;overflow:hidden}.shortMedia{background:#171923;aspect-ratio:9/16;max-height:310px;display:grid;place-items:center;color:#aeb1bf}.shortMedia video{width:100%;height:100%;object-fit:contain}.shortBody{padding:15px}.shortBody h3{font:700 14px Manrope;margin:0 0 7px;overflow-wrap:anywhere}.shortMeta{font-size:10px;color:#9599a5;margin-bottom:12px}.shortEdit{display:grid;gap:9px}.shortEdit label{font-size:11px;font-weight:700;color:#555a68;display:grid;gap:5px}.shortEdit input,.shortEdit textarea{border:1px solid #e7e8ef;border-radius:8px;padding:10px;font:12px 'DM Sans',sans-serif;width:100%;background:#fff;color:#292d38}.shortEdit textarea{min-height:65px;resize:vertical}.shortEditActions{display:flex;gap:8px;margin-top:11px}.shortEditActions button,.shortEditActions a{flex:1;text-align:center;font-size:11px;padding:9px 7px}.shortEmpty{background:#fff;border:1px dashed #d9d9e5;border-radius:15px;padding:42px 20px;text-align:center;color:#898e9b;font-size:13px}.shortError{color:#b43232;font-size:12px;margin:10px 0}.shortTagline{font-size:11px;color:#858a97;overflow-wrap:anywhere;margin:8px 0}
 @media(max-width:600px){.shortsPage{padding:20px 12px}.shortsTop{align-items:flex-start;flex-direction:column}}
+
+
+/* YouTube Studio-style Shorts content manager */
+.studioPanel{background:#fff;border:1px solid #e8e9ef;border-radius:15px;overflow:hidden}
+.studioTabs{display:flex;gap:22px;padding:0 22px;border-bottom:1px solid #ececf1;overflow-x:auto}
+.studioTab{border:0;background:none;padding:17px 2px 14px;color:#777d8b;font:600 12px 'DM Sans',sans-serif;white-space:nowrap;cursor:pointer;border-bottom:2px solid transparent}
+.studioTab span{margin-left:7px;color:#a0a4af;font-size:10px}
+.studioTab.active{color:#292d38;border-bottom-color:#6356d9}
+.studioToolbar{display:flex;align-items:center;gap:12px;padding:15px 20px;border-bottom:1px solid #ececf1}
+.studioToolbar input{flex:1;min-width:120px;max-width:430px;border:1px solid #e5e6ed;border-radius:8px;padding:10px 12px;font:12px 'DM Sans',sans-serif}
+.studioToolbar>span{font-size:11px;color:#969ba7;white-space:nowrap}
+.shortsButton.danger{background:#fff0f0;color:#b33b3b;border:1px solid #f2dada}
+.studioTableWrap{width:100%;overflow-x:auto}
+.studioTable{width:100%;border-collapse:collapse;text-align:left;min-width:760px}
+.studioTable th{font-size:10px;color:#858a97;font-weight:600;padding:13px 12px;border-bottom:1px solid #ececf1;white-space:nowrap}
+.studioTable td{padding:14px 12px;border-bottom:1px solid #f0f0f3;vertical-align:top;font-size:11px}
+.studioTable tbody tr:last-child td{border-bottom:0}
+.studioTable input[type=checkbox]{width:15px;height:15px;accent-color:#6356d9;cursor:pointer}
+.studioTable .checkCol{width:38px;padding-left:20px}
+.studioVideoCell{display:flex;gap:12px;min-width:300px}
+.studioThumb{flex:0 0 66px;width:66px;height:88px;padding:0;border:0;border-radius:7px;overflow:hidden;background:#191b25;color:white;display:grid;place-items:center;cursor:pointer}
+.studioThumb video{width:100%;height:100%;object-fit:cover}
+.studioVideoText{min-width:0;max-width:430px}
+.studioTitle{display:block;border:0;background:none;padding:0;text-align:left;color:#292d38;font:700 12px/1.45 'DM Sans',sans-serif;cursor:pointer}
+.studioVideoText>small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#969ba7;font-size:10px;line-height:1.5;margin-top:5px}
+.studioRowActions{display:flex;gap:12px;flex-wrap:wrap;margin-top:9px}
+.studioRowActions button,.studioRowActions a{border:0;background:none;padding:0;color:#655bd0;font:600 10px 'DM Sans',sans-serif;text-decoration:none;cursor:pointer}
+.studioStatus{max-width:125px;border:1px solid #e6e6ed;border-radius:7px;background:#fff;padding:8px 9px;color:#555b69;font:11px 'DM Sans',sans-serif}
+.studioDate{display:block;color:#4c5260;font-size:11px;white-space:nowrap}
+.studioDateSub{display:block;color:#a0a4af;font-size:10px;margin-top:5px}
+.studioMuted{color:#a0a4af}
+.studioDelete{border:0;background:none;color:#858a97;font-size:20px;cursor:pointer}
+.studioEditForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0 3px;padding:14px;background:#f8f8fb;border:1px solid #eeeef3;border-radius:10px}
+.studioEditForm label{display:grid;gap:5px;color:#5b606d;font-size:10px;font-weight:700}
+.studioEditForm input,.studioEditForm textarea{width:100%;border:1px solid #e4e5ec;border-radius:7px;padding:9px;background:#fff;font:11px 'DM Sans',sans-serif}
+.studioEditForm textarea{min-height:55px;resize:vertical}
+.studioEditForm>label:nth-child(2){grid-column:1/-1}
+.studioEditForm>div{grid-column:1/-1;display:flex;gap:8px}
+.studioEditForm .shortsButton{padding:9px 12px}
+.studioModal{position:fixed;inset:0;background:#10121bcc;z-index:50;display:grid;place-items:center;padding:20px}
+.studioModalContent{position:relative;background:#fff;border-radius:14px;padding:16px;max-width:min(440px,100%);max-height:95vh;display:flex;flex-direction:column;align-items:center;gap:12px}
+.studioModalContent video{max-height:72vh;max-width:100%;border-radius:8px;background:#111}
+.studioModalContent strong{font-size:12px;text-align:center}
+.studioModalClose{position:absolute;right:8px;top:8px;z-index:1;border:0;border-radius:50%;width:30px;height:30px;background:#fff;color:#333;font-size:21px;cursor:pointer}
+@media(max-width:650px){.shortsPage{padding:18px 10px}.shortsTop{align-items:flex-start;flex-direction:column}.studioTabs{gap:17px;padding:0 13px}.studioToolbar{padding:12px;flex-wrap:wrap}.studioToolbar input{max-width:none;flex-basis:100%}.studioEditForm{grid-template-columns:1fr}.studioEditForm>label:nth-child(2){grid-column:auto}.studioEditForm>div{grid-column:auto}}
