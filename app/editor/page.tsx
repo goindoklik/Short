@@ -103,6 +103,40 @@ export default function EditorPage() {
     }
   }
 
+  async function checkEstimate() {
+    if (!quoteLines.length) {
+      setEstimateMessage("Masukkan minimal satu baris kata bijak terlebih dahulu.");
+      return;
+    }
+    if (!selectedModel) {
+      setEstimateMessage("Pilih model video terlebih dahulu.");
+      return;
+    }
+    setEstimating(true);
+    setEstimate(null);
+    setEstimateMessage("Menghitung estimasi biaya dari AI Era…");
+    const quote = quoteLines[0];
+    const prompt = "Create a cinematic vertical 9:16 moving video background inspired by this quote: " + quote + ". Show a visually rich, naturally moving environment with clear physical motion such as flowing water, moving clouds, wind-blown leaves, ocean waves, rain, or passing light. No text, no captions, no logos, no talking people, no lip sync, no static image, and no camera-only zoom or pan. Beautiful atmospheric cinematic composition suitable behind inspirational quote text. The background must contain visible subject motion throughout the clip.";
+    try {
+      const response = await fetch("/api/aiera/estimate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: selectedModel, prompt, duration: Number(duration), resolution, aspect: "9:16", sound: false }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(describeApiError(payload, response.status));
+      const amount = findEstimatedAmount(payload);
+      setEstimate({ payload, perVideo: amount, currency: "IDR" });
+      setEstimateMessage(amount !== undefined
+        ? "Estimasi berhasil dihitung. Ini belum membuat video dan belum memotong saldo."
+        : "Estimasi diterima. Rincian biaya dari AI Era ditampilkan di bawah.");
+    } catch (error) {
+      setEstimateMessage(error instanceof Error ? error.message : "Gagal menghitung estimasi biaya.");
+    } finally {
+      setEstimating(false);
+    }
+  }
+
   return (
     <main className="editorShell">
       <header className="editorHeader">
