@@ -5,6 +5,18 @@ import Link from "next/link";
 
 type VideoModel = { id: string; name: string; raw: unknown };
 
+function describeApiError(payload: any, status: number): string {
+  const error = payload?.error;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object") {
+    const message = error.message || error.reason || error.detail || error.code;
+    if (message) return String(message);
+    return JSON.stringify(error);
+  }
+  if (payload?.message) return String(payload.message);
+  if (payload?.detail) return String(payload.detail);
+  return "Permintaan gagal (HTTP " + status + "). Respons: " + JSON.stringify(payload).slice(0, 500);
+}
 function extractModels(payload: any): VideoModel[] {
   const list = Array.isArray(payload) ? payload :
     Array.isArray(payload?.models) ? payload.models :
@@ -36,10 +48,18 @@ export default function EditorPage() {
     setModels([]);
     setRawModels("");
     try {
+      const balanceResponse = await fetch("/api/aiera/balance", { cache: "no-store" });
+      const balancePayload = await balanceResponse.json();
+      if (!balanceResponse.ok) {
+        throw new Error("Pemeriksaan API Key/saldo gagal: " + describeApiError(balancePayload, balanceResponse.status));
+      }
+      const balanceValue = balancePayload?.balance_idr ?? balancePayload?.balance ?? balancePayload?.available_idr;
+      const balanceText = typeof balanceValue === "number" ? " Saldo AI Era: Rp " + new Intl.NumberFormat("id-ID").format(balanceValue) + "." : "";
+
       const response = await fetch("/api/aiera/models?kind=video", { cache: "no-store" });
       const payload = await response.json();
       if (!response.ok) {
-        throw new Error(payload?.error || payload?.message || "Permintaan ke AI Era gagal (" + response.status + ").");
+        throw new Error("API Key diterima, tetapi daftar model video gagal: " + describeApiError(payload, response.status));
       }
       const found = extractModels(payload);
       setModels(found);
@@ -47,11 +67,11 @@ export default function EditorPage() {
       setSelectedModel(found[0]?.id || "");
       setConnection("ok");
       setMessage(found.length
-        ? "Terhubung. " + found.length + " model video tersedia dari AI Era."
-        : "Terhubung ke AI Era, tetapi format daftar model belum dikenali. Respons API ditampilkan untuk pemeriksaan.");
+        ? "API Key valid." + balanceText + " " + found.length + " model video tersedia."
+        : "API Key valid." + balanceText + " Namun format daftar model belum dikenali. Respons API ditampilkan untuk pemeriksaan.");
     } catch (error) {
       setConnection("error");
-      setMessage(error instanceof Error ? error.message : String(error));
+      setMessage(error instanceof Error ? error.message : JSON.stringify(error));
     }
   }
 
