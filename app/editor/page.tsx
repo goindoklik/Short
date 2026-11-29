@@ -33,7 +33,7 @@ export default function EditorPage() {
     context.textAlign = "center";
     context.textBaseline = "middle";
     const maxWidth = 920;
-    const words = text.split(/\\s+/);
+    const words = text.split(/\s+/);
     const lines: string[] = [];
     let current = "";
     for (const word of words) {
@@ -127,7 +127,7 @@ export default function EditorPage() {
         const start = (index * slotDuration).toFixed(3);
         const end = ((index + 1) * slotDuration).toFixed(3);
         filterParts.push(`[${inputIndex}:v]format=rgba[overlay${index}]`);
-        filterParts.push(`[${currentVideo}][overlay${index}]overlay=0:0:enable='between(t,\\${start},\\${end})'[${outputLabel}]`);
+        filterParts.push(`[${currentVideo}][overlay${index}]overlay=0:0:enable='between(t,${start},${end})'[${outputLabel}]`);
         currentVideo = outputLabel;
       }
       args.push("-filter_complex", filterParts.join(";"), "-map", `[${currentVideo}]`);
