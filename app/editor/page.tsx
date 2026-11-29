@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
 export default function EditorPage() {
@@ -11,6 +11,12 @@ export default function EditorPage() {
   const [musicUrl, setMusicUrl] = useState("");
   const [backgroundDuration, setBackgroundDuration] = useState(10);
   const [targetDuration, setTargetDuration] = useState(30);
+  const [rendering, setRendering] = useState(false);
+  const [renderStatus, setRenderStatus] = useState("");
+  const [renderProgress, setRenderProgress] = useState(0);
+  const [downloadUrl, setDownloadUrl] = useState("");
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     if (!backgroundFile) {
@@ -32,11 +38,212 @@ export default function EditorPage() {
     return () => URL.revokeObjectURL(url);
   }, [musicFile]);
 
+  useEffect(() => {
+    return () => {
+      if (downloadUrl) URL.revokeObjectURL(downloadUrl);
+    };
+  }, [downloadUrl]);
+
   const quoteLines = useMemo(
     () => quotes.split("\n").map((line) => line.trim()).filter(Boolean),
     [quotes]
   );
   const loopCount = backgroundDuration > 0 ? Math.ceil(targetDuration / backgroundDuration) : 0;
+
+  async function exportVideo() {
+    if (!backgroundUrl || !musicUrl || quoteLines.length === 0) {
+      setRenderStatus("Lengkapi teks, video background, dan musik terlebih dahulu.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
+      setRenderStatus("Browser ini belum mendukung perekaman video. Gunakan Chrome atau Edge versi terbaru.");
+      return;
+    }
+
+    setRendering(true);
+    setRenderProgress(0);
+    setRenderStatus("Menyiapkan video dan audio...");
+    if (downloadUrl) {
+      URL.revokeObjectURL(downloadUrl);
+      setDownloadUrl("");
+    }
+
+    let audioContext: AudioContext | null = null;
+    let stream: MediaStream | null = null;
+    try {
+      const video = previewVideoRef.current;
+      const audio = audioRef.current;
+      if (!video || !audio) throw new Error("Media belum siap. Muat ulang halaman lalu coba lagi.");
+
+      video.pause();
+      video.currentTime = 0;
+      await new Promise<void>((resolve, reject) => {
+        if (video.readyState >= 2) resolve();
+        else {
+          video.oncanplay = () => resolve();
+          video.onerror = () => reject(new Error("Video background tidak dapat dibaca browser."));
+        }
+      });
+      await video.play();
+
+      audio.pause();
+      audio.currentTime = 0;
+      audio.loop = true;
+      audioContext = new AudioContext();
+      const audioSource = audioContext.createMediaElementSource(audio);
+      const audioDestination = audioContext.createMediaStreamDestination();
+      audioSource.connect(audioDestination);
+      await audioContext.resume();
+
+      const canvas = document.createElement("canvas");
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak tersedia di browser ini.");
+
+      stream = canvas.captureStream(30);
+      audioDestination.stream.getAudioTracks().forEach((track) => stream?.addTrack(track));
+
+      const mimeType = [
+        "video/webm;codecs=vp9,opus",
+        "video/webm;codecs=vp8,opus",
+        "video/webm"
+      ].find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error("Format perekaman tidak didukung browser ini.");
+
+      const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5000000 });
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
+      const stopped = new Promise<Blob>((resolve, reject) => {
+        recorder.onerror = () => reject(new Error("Perekaman video gagal."));
+        recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
+      });
+
+      const drawText = (text: string, alpha: number) => {
+        const maxWidth = 850;
+        const words = text.split(/\s+/);
+        const lines: string[] = [];
+        let line = "";
+        ctx.font = "600 68px Arial, sans-serif";
+        words.forEach((word) => {
+          const candidate = line ? line + " " + word : word;
+          if (ctx.measureText(candidate).width > maxWidth && line) {
+            lines.push(line);
+            line = word;
+          } else line = candidate;
+        });
+        if (line) lines.push(line);
+        const lineHeight = 92;
+        const startY = 960 - ((lines.length - 1) * lineHeight) / 2;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "600 68px Arial, sans-serif";
+        ctx.shadowColor = "rgba(0,0,0,0.75)";
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = "#ffffff";
+        lines.forEach((item, index) => ctx.fillText(item, 540, startY + index * lineHeight, maxWidth));
+        ctx.restore();
+      };
+
+      const startedAt = performance.now();
+      const segmentDuration = targetDuration / quoteLines.length;
+      let animationFrame = 0;
+      let lastProgressUpdate = 0;
+      const paint = (now: number) => {
+        const elapsed = Math.min((now - startedAt) / 1000, targetDuration);
+        const videoWidth = video.videoWidth || 1080;
+        const videoHeight = video.videoHeight || 1920;
+        const scale = Math.max(1080 / videoWidth, 1920 / videoHeight);
+        const drawWidth = videoWidth * scale;
+        const drawHeight = videoHeight * scale;
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, 1080, 1920);
+        ctx.drawImage(video, (1080 - drawWidth) / 2, (1920 - drawHeight) / 2, drawWidth, drawHeight);
+        const shade = ctx.createLinearGradient(0, 0, 0, 1920);
+        shade.addColorStop(0, "rgba(0,0,0,0.18)");
+        shade.addColorStop(0.35, "rgba(0,0,0,0.34)");
+        shade.addColorStop(0.65, "rgba(0,0,0,0.34)");
+        shade.addColorStop(1, "rgba(0,0,0,0.55)");
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 0, 1080, 1920);
+
+        const quoteIndex = Math.min(Math.floor(elapsed / segmentDuration), quoteLines.length - 1);
+        const withinSegment = (elapsed - quoteIndex * segmentDuration) / segmentDuration;
+        const fade = Math.min(1, withinSegment * 5, (1 - withinSegment) * 5);
+        drawText(quoteLines[quoteIndex], Math.max(0.15, fade));
+        ctx.save();
+        ctx.font = "600 30px Arial, sans-serif";
+        ctx.fillStyle = "rgba(255,255,255,0.8)";
+        ctx.textAlign = "center";
+        ctx.fillText("KUBANG KATA", 540, 1780);
+        ctx.restore();
+
+        if (now - lastProgressUpdate > 300) {
+          setRenderProgress(Math.min(35, Math.round((elapsed / targetDuration) * 35)));
+          lastProgressUpdate = now;
+        }
+        if (elapsed < targetDuration) animationFrame = requestAnimationFrame(paint);
+        else {
+          cancelAnimationFrame(animationFrame);
+          recorder.stop();
+        }
+      };
+
+      recorder.start(1000);
+      await audio.play();
+      animationFrame = requestAnimationFrame(paint);
+      setRenderStatus("Merekam video dan menyelaraskan musik...");
+      const webmBlob = await stopped;
+      video.pause();
+      audio.pause();
+      audio.currentTime = 0;
+      stream.getTracks().forEach((track) => track.stop());
+      await audioContext.close();
+      audioContext = null;
+
+      setRenderStatus("Mengubah hasil rekaman menjadi MP4. Proses ini berjalan di perangkat Anda...");
+      setRenderProgress(40);
+      const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
+      const ffmpeg = createFFmpeg({
+        log: false,
+        mainName: "main",
+        corePath: "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"
+      });
+      await ffmpeg.load();
+      setRenderProgress(55);
+      ffmpeg.FS("writeFile", "recording.webm", await fetchFile(webmBlob));
+      await ffmpeg.run(
+        "-i", "recording.webm",
+        "-t", String(targetDuration),
+        "-c:v", "libx264",
+        "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-movflags", "+faststart",
+        "kubang-kata.mp4"
+      );
+      setRenderProgress(95);
+      const mp4Data = ffmpeg.FS("readFile", "kubang-kata.mp4");
+      const mp4Blob = new Blob([mp4Data.buffer], { type: "video/mp4" });
+      setDownloadUrl(URL.createObjectURL(mp4Blob));
+      setRenderProgress(100);
+      setRenderStatus("Selesai. Video MP4 siap diunduh.");
+      ffmpeg.exit();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
+      setRenderStatus("Render gagal: " + message);
+    } finally {
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      if (audioContext && audioContext.state !== "closed") await audioContext.close();
+      setRendering(false);
+    }
+  }
 
   return (
     <main className="editorShell">
@@ -78,20 +285,10 @@ export default function EditorPage() {
           </div>
           <div className="formGrid editorForm">
             <label className="wide">Pilih video background (MP4, WebM, atau MOV)
-              <input
-                type="file"
-                accept="video/mp4,video/webm,video/quicktime"
-                onChange={(event) => setBackgroundFile(event.target.files?.[0] || null)}
-              />
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(event) => setBackgroundFile(event.target.files?.[0] || null)} />
             </label>
             <label>Durasi klip background (detik)
-              <input
-                type="number"
-                min="1"
-                max="120"
-                value={backgroundDuration}
-                onChange={(event) => setBackgroundDuration(Math.max(1, Number(event.target.value) || 1))}
-              />
+              <input type="number" min="1" max="120" value={backgroundDuration} onChange={(event) => setBackgroundDuration(Math.max(1, Number(event.target.value) || 1))} />
             </label>
             <label>Durasi video akhir
               <select value={targetDuration} onChange={(event) => setTargetDuration(Number(event.target.value))}>
@@ -116,19 +313,11 @@ export default function EditorPage() {
           </div>
           <div className="formGrid editorForm">
             <label className="wide">Pilih file musik (MP3, WAV, atau M4A)
-              <input
-                type="file"
-                accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac"
-                onChange={(event) => setMusicFile(event.target.files?.[0] || null)}
-              />
+              <input type="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac" onChange={(event) => setMusicFile(event.target.files?.[0] || null)} />
             </label>
           </div>
-          <p className="editorHint">
-            {musicFile ? `Musik dipilih: ${musicFile.name}` : "Belum ada musik dipilih."}
-          </p>
-          {musicUrl && (
-            <audio controls preload="metadata" src={musicUrl} style={{ width: "100%", marginTop: 8 }} />
-          )}
+          <p className="editorHint">{musicFile ? `Musik dipilih: ${musicFile.name}` : "Belum ada musik dipilih."}</p>
+          {musicUrl && <audio ref={audioRef} controls preload="metadata" src={musicUrl} style={{ width: "100%", marginTop: 8 }} />}
         </section>
 
         <section className="panel editorPanel previewPanel">
@@ -141,40 +330,53 @@ export default function EditorPage() {
           <div className="shortPreview quotePreview">
             {backgroundUrl ? (
               <video
+                ref={previewVideoRef}
                 src={backgroundUrl}
-                autoPlay
-                loop
-                muted
-                playsInline
+                autoPlay loop muted playsInline
                 onLoadedMetadata={(event) => {
                   const actualDuration = event.currentTarget.duration;
-                  if (Number.isFinite(actualDuration) && actualDuration > 0) {
-                    setBackgroundDuration(Math.round(actualDuration * 10) / 10);
-                  }
+                  if (Number.isFinite(actualDuration) && actualDuration > 0) setBackgroundDuration(Math.round(actualDuration * 10) / 10);
                 }}
               />
             ) : (
-              <div className="previewEmpty">
-                <span>▶</span>
-                <b>Pratinjau background</b>
-                <small>Unggah video untuk melihat looping.</small>
-              </div>
+              <div className="previewEmpty"><span>▶</span><b>Pratinjau background</b><small>Unggah video untuk melihat looping.</small></div>
             )}
             <div className="quotePreviewText">{quoteLines[0] || "Kata bijak pertama akan tampil di sini."}</div>
             <span className="quotePreviewBrand">KUBANG KATA</span>
           </div>
           <div className="fileSelected">
-            {backgroundFile
-              ? `Durasi akhir ${targetDuration} detik · ${loopCount} kali pengulangan.`
-              : "Pilih satu video background untuk melihat pratinjau."}
+            {backgroundFile ? `Durasi akhir ${targetDuration} detik · ${loopCount} kali pengulangan.` : "Pilih satu video background untuk melihat pratinjau."}
           </div>
           <div className="exportResult">
             <b>Pengaturan video</b>
-            <small>Background akan diulang sampai durasi akhir. File musik yang Anda pilih akan digunakan sebagai audio video saat fitur ekspor MP4 diaktifkan.</small>
+            <small>Video vertikal 9:16. Setiap baris kata bijak tampil bergantian dengan musik pilihan Anda.</small>
           </div>
+          <button
+            type="button"
+            onClick={exportVideo}
+            disabled={rendering || !backgroundFile || !musicFile || quoteLines.length === 0}
+            className="primaryButton"
+            style={{ width: "100%", marginTop: 18, opacity: rendering || !backgroundFile || !musicFile || quoteLines.length === 0 ? 0.55 : 1, cursor: rendering ? "wait" : "pointer" }}
+          >
+            {rendering ? "Sedang membuat video..." : "Buat & Unduh MP4"}
+          </button>
+          {rendering && (
+            <div style={{ marginTop: 14 }}>
+              <div style={{ height: 8, background: "rgba(128,128,128,.2)", borderRadius: 20, overflow: "hidden" }}>
+                <div style={{ width: `${renderProgress}%`, height: "100%", background: "#16a34a", transition: "width .2s" }} />
+              </div>
+              <small className="editorHint">{renderProgress}%</small>
+            </div>
+          )}
+          {renderStatus && <p className="editorHint" role="status" style={{ marginTop: 14 }}>{renderStatus}</p>}
+          {downloadUrl && (
+            <a href={downloadUrl} download="kubang-kata.mp4" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 12, textDecoration: "none" }}>
+              Unduh Video MP4
+            </a>
+          )}
         </section>
       </div>
-      <p className="editorFootnote">Pratinjau berjalan langsung di browser. Tidak menggunakan API video berbayar.</p>
+      <p className="editorFootnote">Render dilakukan langsung di browser. Tidak menggunakan API video berbayar.</p>
     </main>
   );
 }
