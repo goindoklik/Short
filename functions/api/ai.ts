@@ -18,7 +18,10 @@ export async function onRequest({request,env}:{request:Request;env:Env}){
    if(!m.tool_calls)return j({reply:m.content||"Siap."});
    for(const tc of m.tool_calls){let args={};try{args=JSON.parse(tc.function.arguments||"{}")}catch{}
     let result:any;
-    if(tc.function.name==="list_shorts")result=await call("GET");
+    if(tc.function.name==="list_shorts"){
+      result=await call("GET");
+      if(result&&Array.isArray((result as any).shorts)&&(result as any).shorts.length===0)return j({reply:"Daftar Shorts Anda masih kosong. Belum ada video yang tersimpan. Anda bisa membuat Short baru kapan saja."});
+    }
     else if(tc.function.name==="create_short")result=await call("POST",{...args,stage:"Ide"});
     else if(tc.function.name==="update_short"){const {id,...patch}=args as any;result=await call("PATCH",patch,id);}
     else result={error:"Tool tidak dikenal"};
