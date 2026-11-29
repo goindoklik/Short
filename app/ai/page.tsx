@@ -1,6 +1,7 @@
 "use client";
 import {useState} from "react";
-import Link from "next/link";\nimport {createClient} from "@supabase/supabase-js";
+import Link from "next/link";
+import {createClient} from "@supabase/supabase-js";
 export default function AIPage(){
  const [text,setText]=useState(""),[msgs,setMsgs]=useState<{role:string;content:string}[]>([]),[busy,setBusy]=useState(false),[err,setErr]=useState("");
  async function send(){const v=text.trim();if(!v||busy)return;const next=[...msgs,{role:"user",content:v}];setMsgs(next);setText("");setBusy(true);setErr("");try{const sup=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);const session=(await sup.auth.getSession()).data.session;if(!session)throw Error("Silakan login terlebih dahulu.");const r=await fetch("/api/ai",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+session.access_token},body:JSON.stringify({messages:next})});const d=await r.json();if(!r.ok)throw Error(d.error||"Gagal");setMsgs([...next,{role:"assistant",content:d.reply||"Selesai."}]);}catch(e){setErr(e instanceof Error?e.message:"Terjadi kesalahan");}finally{setBusy(false)}}
