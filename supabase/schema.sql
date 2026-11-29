@@ -85,3 +85,22 @@ with check ((select auth.uid())=user_id and exists(select 1 from public.shorts s
 
 grant usage on schema public to authenticated;
 grant select,insert,update,delete on public.channels,public.shorts,public.assets,public.production_tasks to authenticated;
+
+-- Private bucket for finished Shorts MP4 files.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('short-videos','short-videos',false,524288000,array['video/mp4'])
+on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "Users read own short videos" on storage.objects;
+create policy "Users read own short videos" on storage.objects for select to authenticated
+using (bucket_id='short-videos' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users upload own short videos" on storage.objects;
+create policy "Users upload own short videos" on storage.objects for insert to authenticated
+with check (bucket_id='short-videos' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users update own short videos" on storage.objects;
+create policy "Users update own short videos" on storage.objects for update to authenticated
+using (bucket_id='short-videos' and (storage.foldername(name))[1]=(select auth.uid())::text)
+with check (bucket_id='short-videos' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users delete own short videos" on storage.objects;
+create policy "Users delete own short videos" on storage.objects for delete to authenticated
+using (bucket_id='short-videos' and (storage.foldername(name))[1]=(select auth.uid())::text);
