@@ -52,7 +52,7 @@ export default function EditorPage() {
     if (!source) return;
     setBusy(true);
     setProgress(0);
-    setMessage("Menyiapkan mesin render kompatibel…");
+    setMessage("Menyiapkan mesin render kompatibel tanpa SIMD…");
     setResultUrl("");
     try {
       const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
