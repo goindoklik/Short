@@ -22,19 +22,45 @@ export default function EditorPage() {
   const sourceSize = useMemo(() => source ? (source.size / 1024 / 1024).toFixed(1) + " MB" : "", [source]);
   const lyricLines = useMemo(() => lyrics.split("\n").map(line => line.trim()).filter(Boolean), [lyrics]);
 
-  function toSrtTime(seconds: number) {
-    const ms = Math.max(0, Math.round(seconds * 1000));
-    const hours = Math.floor(ms / 3600000);
-    const minutes = Math.floor((ms % 3600000) / 60000);
-    const secs = Math.floor((ms % 60000) / 1000);
-    const millis = ms % 1000;
-    return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")},${String(millis).padStart(3, "0")}`;
-  }
-
-  function makeSrt() {
-    const total = Number(duration);
-    const slot = total / Math.max(1, lyricLines.length);
-    return lyricLines.map((line, index) => `${index + 1}\n${toSrtTime(index * slot)} --> ${toSrtTime((index + 1) * slot)}\n${line}`).join("\n\n");
+  async function makeCaptionPng(text: string): Promise<Uint8Array> {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Tidak dapat menyiapkan teks subtitle.");
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.font = "bold 58px Arial";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    const maxWidth = 920;
+    const words = text.split(/\\s+/);
+    const lines: string[] = [];
+    let current = "";
+    for (const word of words) {
+      const candidate = current ? current + " " + word : word;
+      if (current && context.measureText(candidate).width > maxWidth) {
+        lines.push(current);
+        current = word;
+      } else current = candidate;
+    }
+    if (current) lines.push(current);
+    const visibleLines = lines.slice(0, 4);
+    const lineHeight = 76;
+    const blockHeight = visibleLines.length * lineHeight;
+    const firstY = 1590 - blockHeight / 2;
+    visibleLines.forEach((line, index) => {
+      const y = firstY + index * lineHeight;
+      context.lineJoin = "round";
+      context.lineWidth = 12;
+      context.strokeStyle = "rgba(0,0,0,0.92)";
+      context.strokeText(line, 540, y, maxWidth);
+      context.fillStyle = "#ffffff";
+      context.fillText(line, 540, y, maxWidth);
+    });
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(value => value ? resolve(value) : reject(new Error("Gagal membuat gambar subtitle.")), "image/png");
+    });
+    return new Uint8Array(await blob.arrayBuffer());
   }
 
   useEffect(() => {
@@ -75,8 +101,6 @@ export default function EditorPage() {
         const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
         ffmpeg.FS("writeFile", "music." + audioExt, await fetchFile(music));
       }
-      if (lyricLines.length) ffmpeg.FS("writeFile", "captions.srt", new TextEncoder().encode(makeSrt()));
-
       const args: string[] = [];
       if (!sourceIsVideo) args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", sourceName);
       else args.push("-i", sourceName);
@@ -84,10 +108,30 @@ export default function EditorPage() {
         const audioExt = music.name.split(".").pop()?.toLowerCase() || "mp3";
         args.push("-i", "music." + audioExt);
       }
-      const filters = ["scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920"];
-      if (lyricLines.length) filters.push("subtitles=captions.srt:force_style='FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=150'");
-      args.push("-vf", filters.join(","), "-map", "0:v:0");
-      if (music) args.push("-map", "1:a:0?");
+
+      const sourceInputIndex = 0;
+      const musicInputIndex = music ? 1 : -1;
+      let nextInputIndex = music ? 2 : 1;
+      const filterParts = [
+        `[${sourceInputIndex}:v:0]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920[base]`
+      ];
+      let currentVideo = "base";
+      const totalDuration = Number(duration);
+      const slotDuration = totalDuration / Math.max(1, lyricLines.length);
+      for (let index = 0; index < lyricLines.length; index++) {
+        const captionName = `caption-${index}.png`;
+        ffmpeg.FS("writeFile", captionName, await makeCaptionPng(lyricLines[index]));
+        args.push("-loop", "1", "-framerate", "30", "-t", duration, "-i", captionName);
+        const inputIndex = nextInputIndex++;
+        const outputLabel = `captioned${index}`;
+        const start = (index * slotDuration).toFixed(3);
+        const end = ((index + 1) * slotDuration).toFixed(3);
+        filterParts.push(`[${inputIndex}:v]format=rgba[overlay${index}]`);
+        filterParts.push(`[${currentVideo}][overlay${index}]overlay=0:0:enable='between(t,\\${start},\\${end})'[${outputLabel}]`);
+        currentVideo = outputLabel;
+      }
+      args.push("-filter_complex", filterParts.join(";"), "-map", `[${currentVideo}]`);
+      if (musicInputIndex >= 0) args.push("-map", `${musicInputIndex}:a:0?`);
       else args.push("-map", "0:a:0?");
       args.push("-t", duration, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "short-final.mp4");
 
@@ -139,11 +183,11 @@ export default function EditorPage() {
             <label>Musik / audio
               <input type="file" accept="audio/*" onChange={e => setMusic(e.target.files?.[0] || null)} />
             </label>
-            <label className="wide">Lirik / subtitle (satu baris per kemunculan)
-              <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} placeholder={"Masukkan lirik di sini. Pisahkan setiap baris dengan Enter.\n\nContoh:\nKamu membuatku bahagia\nHadirmu begitu berarti\nAku ingin selalu bersamamu"} />
+            <label className="wide">Teks kata bijak (satu baris per tampilan)
+              <textarea value={lyrics} onChange={e => setLyrics(e.target.value)} placeholder={"Masukkan kata-kata bijak. Pisahkan setiap tampilan dengan Enter.\n\nContoh:\nKamu membuatku bahagia\nHadirmu begitu berarti\nAku ingin selalu bersamamu"} />
             </label>
           </div>
-          <p className="editorHint">Lirik otomatis dibagi rata sepanjang durasi video; setiap baris muncul bergantian dan menyatu permanen ke MP4. {lyricLines.length} baris lirik terdeteksi.</p>
+          <p className="editorHint">Setiap baris teks tampil bergantian sepanjang durasi dan menyatu permanen ke MP4. {lyricLines.length} baris teks terdeteksi.</p>
           <button className="primary renderButton" disabled={!canRender} onClick={renderVideo}>{busy ? "Sedang merender…" : "Render video MP4"}</button>
           {busy && <div className="renderProgress"><div><span>Proses render</span><b>{progress}%</b></div><div className="progressTrack"><i style={{ width: progress + "%" }} /></div></div>}
           <p className="editorMessage">{message}</p>
@@ -155,7 +199,7 @@ export default function EditorPage() {
             {previewUrl && sourceIsVideo ? <video src={previewUrl} controls playsInline /> : previewUrl ? <img src={previewUrl} alt="Pratinjau bahan video" /> : <div className="previewEmpty"><span>▶</span><b>Pratinjau 9:16</b><small>Video atau gambar akan tampil di sini</small></div>}
           </div>
           {music && <p className="fileSelected">♫ Audio: {music.name}</p>}
-          {lyricLines.length > 0 && <div className="fileSelected">CC {lyricLines.length} baris lirik · {duration} detik</div>}
+          {lyricLines.length > 0 && <div className="fileSelected">Teks: {lyricLines.length} baris · {duration} detik</div>}
           {resultUrl && <div className="exportResult"><div><b>MP4 selesai dibuat</b><small>{resultName}</small></div><a className="primary downloadButton" href={resultUrl} download={resultName}>Unduh MP4</a></div>}
         </section>
       </div>
