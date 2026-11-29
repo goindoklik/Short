@@ -4,6 +4,29 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 
 type VideoModel = { id: string; name: string; raw: unknown };
+type EstimateResult = { payload: any; perVideo?: number; currency?: string };
+
+function findEstimatedAmount(value: any, depth = 0): number | undefined {
+  if (!value || typeof value !== "object" || depth > 4) return undefined;
+  const preferred = ["estimated_idr", "cost_idr", "price_idr", "total_idr", "amount_idr", "charged_idr", "estimate_idr"];
+  for (const key of preferred) {
+    const candidate = value[key];
+    if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate;
+    if (typeof candidate === "string" && candidate.trim() && Number.isFinite(Number(candidate))) return Number(candidate);
+  }
+  for (const key of ["estimate", "data", "result", "pricing", "cost", "price"]) {
+    const nested = value[key];
+    if (nested && typeof nested === "object") {
+      const found = findEstimatedAmount(nested, depth + 1);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
+function formatRupiah(value: number): string {
+  return "Rp " + new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(value);
+}
 
 function describeApiError(payload: any, status: number): string {
   const error = payload?.error;
@@ -36,6 +59,11 @@ export default function EditorPage() {
   const [connection, setConnection] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [message, setMessage] = useState("Masukkan kata-kata bijak, satu baris untuk setiap tampilan.");
   const [rawModels, setRawModels] = useState("");
+  const [duration, setDuration] = useState("5");
+  const [resolution, setResolution] = useState("480p");
+  const [estimating, setEstimating] = useState(false);
+  const [estimate, setEstimate] = useState<EstimateResult | null>(null);
+  const [estimateMessage, setEstimateMessage] = useState("");
 
   const quoteLines = useMemo(
     () => quotes.split("\n").map(line => line.trim()).filter(Boolean),
@@ -124,6 +152,39 @@ export default function EditorPage() {
               </label>
             </div>
           )}
+          {models.length > 0 && (
+            <div className="formGrid editorForm" style={{ marginTop: 14 }}>
+              <label>Durasi video
+                <select value={duration} onChange={event => setDuration(event.target.value)}>
+                  <option value="5">5 detik</option>
+                  <option value="8">8 detik</option>
+                  <option value="10">10 detik</option>
+                </select>
+              </label>
+              <label>Resolusi
+                <select value={resolution} onChange={event => setResolution(event.target.value)}>
+                  <option value="480p">480p (lebih hemat)</option>
+                  <option value="720p">720p</option>
+                  <option value="1080p">1080p</option>
+                </select>
+              </label>
+              <div className="wide">
+                <button className="primary renderButton" onClick={checkEstimate} disabled={estimating || connection !== "ok" || !selectedModel}>
+                  {estimating ? "Menghitung biaya…" : "Hitung estimasi biaya"}
+                </button>
+                <p className="editorMessage">{estimateMessage}</p>
+                {estimate && (
+                  <div className="exportResult" style={{ marginTop: 12 }}>
+                    <b>Hasil estimasi AI Era</b>
+                    {estimate.perVideo !== undefined && <small>Biaya perkiraan untuk 1 video: <strong>{formatRupiah(estimate.perVideo)}</strong><br />Perkiraan {quoteLines.length} video: <strong>{formatRupiah(estimate.perVideo * quoteLines.length)}</strong></small>}
+                    <small>Rincian respons API:</small>
+                    <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 11, margin: 0 }}>{JSON.stringify(estimate.payload, null, 2)}</pre>
+                    <small>Belum ada video yang dibuat dan saldo belum dipotong.</small>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           {rawModels && models.length === 0 && (
             <details className="editorMessage">
               <summary>Lihat respons daftar model</summary>
@@ -147,7 +208,7 @@ export default function EditorPage() {
           </div>
           <div className="exportResult">
             <b>Langkah berikutnya</b>
-            <small>Setelah koneksi berhasil, kita aktifkan estimasi biaya dan pembuatan video. Biaya baru dipotong saat Anda menekan tombol Generate.</small>
+            <small>Setelah koneksi berhasil, hitung estimasi biaya terlebih dahulu. Tahap ini hanya memeriksa harga; belum membuat video atau memotong saldo.</small>
           </div>
         </section>
       </div>
