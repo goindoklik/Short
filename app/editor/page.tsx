@@ -130,7 +130,7 @@ export default function EditorPage() {
       args.push("-i", "overlay.png");
       const overlayIndex = music ? "2:v" : "1:v";
       const filters = ["scale=1080:1920:force_original_aspect_ratio=increase", "crop=1080:1920"];
-      if (lyricLines.length) filters.push("subtitles=captions.srt:force_style=FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=150");
+      if (lyricLines.length) filters.push("subtitles=captions.srt:force_style='FontName=Arial,FontSize=18,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=150'");
       args.push(
         "-filter_complex",
         "[0:v]" + filters.join(",") + "[base];[base][" + overlayIndex + "]overlay=0:0:format=auto[v]",
