@@ -132,3 +132,11 @@
  .studioEditorRow>td{padding:10px!important}
  .studioEditorRow .studioEditLayout{grid-template-columns:1fr}
 }
+
+
+/* YouTube channel connection and publishing actions */
+.shortsActions{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.youtubeConnection{font-size:10px;color:#6f7280;max-width:180px}
+.studioRowActions button:disabled{opacity:.45;cursor:not-allowed}
+.studioRowActions button:hover:not(:disabled),.studioRowActions a:hover{text-decoration:underline}
+@media(max-width:650px){.shortsActions{width:100%}.youtubeConnection{flex-basis:100%;max-width:none}}
