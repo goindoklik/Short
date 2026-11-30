@@ -49,7 +49,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
         model: "gpt-4o-mini", temperature: 0.7, response_format: { type: "json_object" },
         messages: [
           { role: "system", content: systemPrompt },
-          { role: "user", content: "Tujuh kata bijak (teks asli harus tetap dipertahankan):\n" + source }
+          { role: "user", content: "Kata bijak untuk satu video (pertahankan teks asli):\n" + source }
         ]
       })
     });
