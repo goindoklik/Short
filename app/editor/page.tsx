@@ -283,7 +283,7 @@ export default function EditorPage() {
         setSaveStatus("Video berhasil disimpan. Silakan lengkapi judul, deskripsi, hashtag, dan tag di Daftar Short.");
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
-        setSaveStatus("MP4 sudah siap diunduh, tetapi belum tersimpan: " + message);
+        setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
@@ -419,7 +419,7 @@ export default function EditorPage() {
             </div>
           )}
           {renderStatus && <p className="editorHint" role="status" style={{ marginTop: 14 }}>{renderStatus}</p>}
-          {saveStatus && <p className="editorHint" role="status">{saveStatus}</p>}
+          {saveStatus && <div role="status" aria-live="polite" style={{ marginTop: 14, padding: 14, borderRadius: 12, border: `1px solid ${savedShortId ? "#16a34a" : saveStatus.startsWith("GAGAL") ? "#dc2626" : "rgba(128,128,128,.35)"}`, background: savedShortId ? "rgba(22,163,74,.10)" : saveStatus.startsWith("GAGAL") ? "rgba(220,38,38,.08)" : "rgba(128,128,128,.08)", color: "inherit", lineHeight: 1.6 }}><strong style={{ display: "block", marginBottom: 4 }}>{savedShortId ? "✓ Tersimpan di Daftar Short" : saveStatus.startsWith("GAGAL") ? "Penyimpanan gagal" : "Status penyimpanan"}</strong><span>{saveStatus}</span></div>}
           {savedShortId && <Link href="/shorts" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 10, textDecoration: "none" }}>Buka Daftar Short</Link>}
           {downloadUrl && (
             <a href={downloadUrl} download="kubang-kata.mp4" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 12, textDecoration: "none" }}>
