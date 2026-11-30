@@ -38,13 +38,49 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
   const title = String(input.title || "").trim().slice(0, 160);
   if (!quote) return json({ error: "Isi kata-kata bijak belum tersedia. Lengkapi detail video terlebih dahulu." }, 400);
 
+  // Randomize the art direction on every request while preserving Kubang Kata's brand identity.
+  const directions = [
+    "SCENE: a lone person standing on a quiet mountain ridge at sunrise, wide cinematic landscape, tiny human silhouette, hopeful atmosphere. COMPOSITION: subject on the left third, quote in a clean editorial block on the right.",
+    "SCENE: a close cinematic portrait beside a rain-streaked window, soft reflections and intimate emotion. COMPOSITION: close-up subject on the right, quote on the left with generous negative space.",
+    "SCENE: a winding road through a misty forest with a bright opening in the distance, symbolic journey and resilience. COMPOSITION: strong central vanishing point, quote arranged in bold stacked lines.",
+    "SCENE: an elderly person looking toward a warm sunset, contemplative and deeply human. COMPOSITION: cinematic wide shot with subject in the lower-right area and quote across the upper-left.",
+    "SCENE: a single tree standing against dramatic moving clouds after a storm, symbolic strength and renewal. COMPOSITION: minimalist poster with large typography and dramatic sky as negative space.",
+    "SCENE: a quiet seashore at blue hour with gentle waves and a distant figure, reflective and peaceful. COMPOSITION: asymmetrical editorial layout, quote aligned to the upper center.",
+    "SCENE: hands gently holding a small glowing light in a dark atmospheric setting, symbolic hope and gratitude. COMPOSITION: close detail in the lower half, quote in a strong upper block.",
+    "SCENE: a beautiful old street at golden hour with a person walking away, nostalgic and cinematic. COMPOSITION: layered depth, diagonal leading lines, quote in a bold vertical text panel."
+  ];
+  const palettes = [
+    "COLOR PALETTE: emerald green, muted teal, and warm amber highlights.",
+    "COLOR PALETTE: midnight blue, silver mist, and soft ivory light.",
+    "COLOR PALETTE: burnt orange, charcoal black, and pale gold.",
+    "COLOR PALETTE: deep burgundy, dusty rose, and warm cream.",
+    "COLOR PALETTE: forest green, bronze, and pale sunrise yellow.",
+    "COLOR PALETTE: indigo, lavender haze, and cool white.",
+    "COLOR PALETTE: earth brown, copper, and soft sunset peach.",
+    "COLOR PALETTE: slate blue, sand beige, and bright golden light."
+  ];
+  const layouts = [
+    "TYPOGRAPHY LAYOUT: oversized left-aligned quote with one key phrase highlighted.",
+    "TYPOGRAPHY LAYOUT: centered dramatic headline with varied line sizes and generous spacing.",
+    "TYPOGRAPHY LAYOUT: editorial split layout with a narrow vertical accent bar and quote block.",
+    "TYPOGRAPHY LAYOUT: bold stacked typography with a large opening phrase and compact supporting lines.",
+    "TYPOGRAPHY LAYOUT: asymmetric magazine-cover typography with strong negative space."
+  ];
+  const randomIndex = (length: number) => crypto.getRandomValues(new Uint32Array(1))[0] % length;
+  const direction = directions[randomIndex(directions.length)];
+  const palette = palettes[randomIndex(palettes.length)];
+  const layout = layouts[randomIndex(layouts.length)];
+
   const prompt = [
-    "Design one finished, high-impact YouTube Shorts cover poster for the Indonesian inspirational brand KUBANG KATA.",
-    "IMPORTANT: This is a COMPLETE GRAPHIC DESIGN, not a background photo. Render the typography, graphic accents, brand name and artwork together as one polished image.",
-    "VISUAL IDENTITY (keep consistent on every thumbnail): cinematic and emotional photography; bold editorial poster layout; deep navy or atmospheric sky tones balanced with warm golden light; strong white typography with thick dark shadow/outline; selective bright yellow highlight strokes and vivid red brush-stroke accents; premium contrast; layered depth; crisp, polished art direction.",
-    "LAYOUT: vertical portrait poster, 2:3 canvas, composed to remain readable when center-cropped to 9:16. Strong clear hierarchy. Put a small elegant open-book symbol and the exact brand text 'Kubang Kata' near the top. Add a small category label 'Kata Bijak untuk Kehidupan' near the top opposite side. Place the quote prominently in the center in very large, highly legible Indonesian typography. Use red brush lettering for one short emotional transition phrase only if it improves the composition; use yellow highlight brush strokes behind the most important phrase. Add a small red brush-stroke brand ribbon near the bottom with the exact text 'KUBANG KATA'.",
-    "QUOTE TEXT — reproduce the Indonesian wording faithfully, with correct spelling and punctuation. Do not translate, paraphrase, invent extra words, or add unrelated text. Break it into balanced short lines and emphasize only a few key words. If the quote is long, prioritize the complete main message while keeping every line readable; never use tiny text.",
-    "The visual scene must be specifically inspired by the meaning of the quote, not a generic stock image. Use a compelling human subject or meaningful symbolic scene when appropriate. The artwork should feel emotionally moving and instantly understandable on a phone screen.",
+    "Design one finished, premium, emotionally compelling YouTube Shorts cover poster for the Indonesian inspirational brand KUBANG KATA.",
+    "IMPORTANT: Create a genuinely new visual concept for this request. Do not reuse a previous thumbnail composition. The visual scene, camera framing, color palette, and typography layout must follow the creative directions below.",
+    "BRAND IDENTITY: Keep the exact brand name 'Kubang Kata' visible and recognizable. Use refined editorial typography, high contrast, polished cinematic art direction, and a small tasteful red or yellow brand accent. The overall style must feel premium, not like a repetitive template.",
+    direction,
+    palette,
+    layout,
+    "FORMAT: vertical portrait poster, 2:3 canvas, composed to remain readable when center-cropped to 9:16. Integrate a small elegant open-book symbol and the exact brand text 'Kubang Kata' near the top or in a tasteful brand area. Add the small category label 'Kata Bijak untuk Kehidupan' only if it fits cleanly. Place the quote prominently in highly legible Indonesian typography. Add a small discreet 'KUBANG KATA' brand signature near the bottom.",
+    "QUOTE TEXT — reproduce the Indonesian wording faithfully, with correct spelling and punctuation. Do not translate, paraphrase, invent extra words, or add unrelated text. Break it into balanced short lines and emphasize only a few key words. If the quote is long, prioritize readability without making the text tiny.",
+    "The visual scene must be specifically inspired by the meaning of the quote, not a generic stock image. Avoid repeating the same person, scenery, camera angle, or layout across generations. Make the result emotionally moving and instantly understandable on a phone screen.",
     "No watermarks, no extra logos, no borders, no collage, no UI mockups, no random lettering. Correct Indonesian spelling is essential.",
     "EXACT QUOTE: " + quote,
     "VIDEO TITLE (context only, do not add unless useful): " + title,
