@@ -41,23 +41,30 @@ export default function BankShortPage(){
   const client=db();if(!client)return;
   const quotes=slots.map(x=>x.trim());
   if(quotes.some(x=>!x)){setError("Isi ketujuh slot kata bijak terlebih dahulu.");return;}
-  const source=quotes.join("\n");
   const {data:sessionData,error:sessionError}=await client.auth.getSession();
   const token=sessionData.session?.access_token;
   if(sessionError||!token){setError("Sesi login tidak ditemukan. Silakan masuk kembali.");return;}
   setGenerating(true);setError("");
   try{
-   const response=await fetch("/api/short-metadata",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({text:source,category})});
-   const metadata=await response.json() as Metadata & {error?:string};
-   if(!response.ok)throw new Error(metadata.error||"Gagal membuat metadata otomatis.");
+   // Setiap slot diproses sendiri agar menghasilkan satu draft dan metadata masing-masing.
+   const generated=await Promise.all(quotes.map(async(quote,index)=>{
+    const response=await fetch("/api/short-metadata",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({text:quote,category})});
+    const metadata=await response.json() as Metadata & {error?:string};
+    if(!response.ok)throw new Error("Slot "+(index+1)+": "+(metadata.error||"Gagal membuat metadata."));
+    return {quote,metadata};
+   }));
    const {data:auth}=await client.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Masuk kembali.");
-   const row={user_id:auth.user.id,category,quote_text:source,title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,playlist:playlistFor(category),status:"Draft"};
-   const {data:saved,error:insertError}=await client.from("bank_short_items").insert(row).select("id,category,quote_text,title,description,hashtags,tags,playlist,status,background_path,background_name,music_path,music_name,created_at").single();
+   const rows=generated.map(({quote,metadata})=>({
+    user_id:auth.user!.id,category,quote_text:quote,title:metadata.title,description:metadata.description,
+    hashtags:metadata.hashtags,tags:metadata.tags,playlist:playlistFor(category),status:"Draft"
+   }));
+   const {data:saved,error:insertError}=await client.from("bank_short_items").insert(rows)
+    .select("id,category,quote_text,title,description,hashtags,tags,playlist,status,background_path,background_name,music_path,music_name,created_at");
    if(insertError)throw insertError;
-   setItems(old=>[saved as Item,...old]);setSlots(emptySlots());
-   setEditing((saved as Item).id);
-   setDrafts(old=>({...old,[(saved as Item).id]:{title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,playlist:playlistFor(category)}}));
-  }catch(e){setError(e instanceof Error?e.message:"Gagal menyimpan draft Bank Short.");}
+   const savedItems=(saved||[]) as Item[];
+   if(savedItems.length!==7)throw new Error("Tidak semua 7 draft berhasil tersimpan. Muat ulang Bank Short untuk memeriksa hasilnya.");
+   setItems(old=>[...savedItems,...old]);setSlots(emptySlots());setEditing(null);
+  }catch(e){setError(e instanceof Error?e.message:"Gagal membuat 7 draft Bank Short.");}
   finally{setGenerating(false);}
  }
  function startEdit(item:Item){
@@ -93,7 +100,7 @@ export default function BankShortPage(){
    <div className="bankTableTitle"><b>Draft {category}</b><span>{visible.length} draft</span></div>
    {loading?<div className="shortEmpty">Memuat Bank Short…</div>:visible.length===0?<div className="shortEmpty">Belum ada draft untuk kategori {category}.</div>:
     <div className="bankDraftList">{visible.map((item,index)=><article className="bankDraftCard" key={item.id}>
-     <div className="bankDraftTop"><div><span className="bankDraftNumber">DRAFT {visible.length-index}</span><h3>{item.title||"Draft tanpa judul"}</h3><p>{item.playlist||playlistFor(item.category)} · {new Date(item.created_at).toLocaleDateString("id-ID")}</p></div><span className="bankDraftStatus">{item.status||"Draft"}</span></div>
+     <div className="bankDraftTop"><div><span className="bankDraftNumber">DRAFT {index+1}</span><h3>{item.title||"Draft tanpa judul"}</h3><p>{item.playlist||playlistFor(item.category)} · {new Date(item.created_at).toLocaleDateString("id-ID")}</p></div><span className="bankDraftStatus">{item.status||"Draft"}</span></div>
      <p className="bankDraftQuote">{item.quote_text}</p>
      <div className="bankDraftMeta"><div><b>Deskripsi</b><p>{item.description||"—"}</p></div><div><b>Hashtag</b><p>{item.hashtags||"—"}</p></div><div><b>Tag</b><p>{item.tags||"—"}</p></div></div>
      <div className="bankDraftActions"><button className="shortsButton secondary" onClick={()=>startEdit(item)}>{editing===item.id?"Tutup Edit":"Edit Metadata"}</button><button className="studioDelete" disabled={busy===item.id} title="Hapus draft" onClick={()=>removeItem(item)}>×</button></div>
