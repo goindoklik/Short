@@ -26,7 +26,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     const storagePath=row.video_url.split("/").map(encodeURIComponent).join("/");
     const signedResponse=await fetch(baseUrl+"/storage/v1/object/sign/short-videos/"+storagePath,{
       method:"POST",
-      headers:{apikey:serviceKey,authorization:"Bearer "+serviceKey,"content-type":"application/json"},
+      headers:new Headers({apikey:serviceKey,authorization:"Bearer "+serviceKey,"content-type":"application/json"}),
       body:JSON.stringify({expiresIn:3600}),
     });
     const signedData=await signedResponse.json() as {signedURL?:string};
