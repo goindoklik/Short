@@ -58,3 +58,13 @@
 .studioModalContent strong{font-size:12px;text-align:center}
 .studioModalClose{position:absolute;right:8px;top:8px;z-index:1;border:0;border-radius:50%;width:30px;height:30px;background:#fff;color:#333;font-size:21px;cursor:pointer}
 @media(max-width:650px){.shortsPage{padding:18px 10px}.shortsTop{align-items:flex-start;flex-direction:column}.studioTabs{gap:17px;padding:0 13px}.studioToolbar{padding:12px;flex-wrap:wrap}.studioToolbar input{max-width:none;flex-basis:100%}.studioEditForm{grid-template-columns:1fr}.studioEditForm>label:nth-child(2){grid-column:auto}.studioEditForm>div{grid-column:auto}}
+
+/* AI thumbnail and publishing schedule */
+.studioThumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumbnailTools{align-items:flex-start;justify-content:space-between;gap:12px;padding:12px;border:1px solid #e5e2f5;border-radius:9px;background:#f8f7ff}
+.thumbnailTools>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.thumbnailTools b{font-size:11px;color:#37324f}
+.thumbnailTools small{font-size:10px;color:#89859c;line-height:1.5}
+.thumbnailTools button{white-space:nowrap;align-self:center}
+.studioEditActions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:650px){.thumbnailTools{flex-direction:column;align-items:stretch}.thumbnailTools button{width:100%;white-space:normal}.studioEditActions{flex-direction:column}.studioEditActions button{width:100%}}
