@@ -1,6 +1,6 @@
 import { adminRequest, googleAccessToken, json, userFromRequest, type YoutubeEnv } from "../../_shared/youtube";
 
-const validDate=(value:string|null)=>!!value&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
+const validDate=(value:string|null)=>!!value&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"));
 export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) {
   if(request.method!=="GET")return json({error:"Method not allowed"},405);
   const user=await userFromRequest(request,env);
