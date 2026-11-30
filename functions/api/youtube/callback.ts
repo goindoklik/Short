@@ -10,9 +10,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
   const saved = match ? decodeURIComponent(match[1]) : "";
   const clearCookie = "kubang_youtube_state=; HttpOnly; Secure; SameSite=Lax; Path=/api/youtube/callback; Max-Age=0";
   const fail = (message:string,status=400) => {
-    const response = new Response(message,{status,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store"}});
-    response.headers.append("set-cookie",clearCookie);
-    return response;
+    return new Response(message,{status,headers:{"content-type":"text/plain; charset=utf-8","cache-control":"no-store","set-cookie":clearCookie}});
   };
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return fail("Konfigurasi Google OAuth belum lengkap.",503);
   if (!code || !state || !saved || state!==saved) return fail("Verifikasi OAuth gagal. Silakan ulangi koneksi.");
@@ -40,8 +38,6 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
       method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
       body:JSON.stringify({user_id:userId,refresh_token:refreshToken,channel_id:channel?.id||null,channel_title:channel?.snippet?.title||null,updated_at:new Date().toISOString()}),
     });
-    const response = Response.redirect(new URL("/shorts/?youtube=connected",request.url).toString(),302);
-    response.headers.append("set-cookie",clearCookie);
-    return response;
+    return new Response(null,{status:302,headers:{"location":new URL("/shorts/?youtube=connected",request.url).toString(),"cache-control":"no-store","set-cookie":clearCookie}});
   } catch(error) { return fail(error instanceof Error?error.message:"Gagal menyimpan koneksi YouTube.",500); }
 }
