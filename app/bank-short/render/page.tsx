@@ -11,11 +11,13 @@ export default function RenderBankShort(){
  const [item,setItem]=useState<Item|null>(null),[videoUrl,setVideoUrl]=useState(""),[audioUrl,setAudioUrl]=useState("");
  const [duration,setDuration]=useState(60),[loading,setLoading]=useState(true),[rendering,setRendering]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState("");
  const videoRef=useRef<HTMLVideoElement|null>(null);
- useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get("auto")==="1"&&item&&!loading&&!rendering)makeMp4();},[item,loading]);
- useEffect(()=>{let v="",a="",alive=true;const id=new URLSearchParams(window.location.search).get("id")||"";(async()=>{const db=client();if(!db||!id){setStatus("Data antrean tidak ditemukan.");setLoading(false);return;}
-  const {data:row,error}=await db.from("bank_short_items").select("*").eq("id",id).single();if(error||!row){setStatus(error?.message||"Antrean tidak ditemukan.");setLoading(false);return;}
-  const {data:bg,error:bgErr}=await db.storage.from("bank-short-assets").download(row.background_path);if(bgErr||!bg){setStatus(bgErr?.message||"Background video gagal dibaca.");setLoading(false);return;}
-  const {data:music,error:musicErr}=await db.storage.from("bank-short-assets").download(row.music_path);if(musicErr||!music){setStatus(musicErr?.message||"Musik latar gagal dibaca.");setLoading(false);return;}
+ const autoStarted=useRef(false);
+ function reportBatchFailure(id:string,message:string){if(new URLSearchParams(window.location.search).get("auto")==="1")window.parent.postMessage({type:"kubang-batch-result",id,success:false,message},"*");}
+ useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get("auto")==="1"&&item&&!loading&&!autoStarted.current){autoStarted.current=true;void makeMp4();}},[item,loading]);
+ useEffect(()=>{let v="",a="",alive=true;const id=new URLSearchParams(window.location.search).get("id")||"";(async()=>{const db=client();if(!db||!id){const message="Data antrean tidak ditemukan.";setStatus(message);setLoading(false);if(id)reportBatchFailure(id,message);return;}
+  const {data:row,error}=await db.from("bank_short_items").select("*").eq("id",id).single();if(error||!row){const message=error?.message||"Antrean tidak ditemukan.";setStatus(message);setLoading(false);reportBatchFailure(id,message);return;}
+  const {data:bg,error:bgErr}=await db.storage.from("bank-short-assets").download(row.background_path);if(bgErr||!bg){const message=bgErr?.message||"Background video gagal dibaca.";setStatus(message);setLoading(false);reportBatchFailure(id,message);return;}
+  const {data:music,error:musicErr}=await db.storage.from("bank-short-assets").download(row.music_path);if(musicErr||!music){const message=musicErr?.message||"Musik latar gagal dibaca.";setStatus(message);setLoading(false);reportBatchFailure(id,message);return;}
   v=URL.createObjectURL(bg);a=URL.createObjectURL(music);if(alive){setItem(row as Item);setVideoUrl(v);setAudioUrl(a);setLoading(false);}else{URL.revokeObjectURL(v);URL.revokeObjectURL(a);}
  })();return()=>{alive=false;if(v)URL.revokeObjectURL(v);if(a)URL.revokeObjectURL(a);};},[]);
  async function makeMp4(){
