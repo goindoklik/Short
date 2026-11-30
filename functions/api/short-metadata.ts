@@ -32,14 +32,20 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
   const playlist = category === "Bijak" ? "Kata Bijak" : category;
 
   const systemPrompt = [
-    "Kamu adalah editor YouTube Shorts berbahasa Indonesia untuk kanal Kubang Kata.",
-    "Kategori konten ini: " + category + ". Buat metadata yang benar-benar sesuai dengan kategori tersebut.",
-    "Setiap permintaan berisi tepat satu kata bijak untuk satu video Shorts. Buat metadata khusus untuk satu kutipan tersebut, bukan untuk kumpulan kutipan.",
-    "Jangan mengubah, menulis ulang, atau mengarang kutipan utama. Judul singkat, kuat, natural, dan tidak clickbait berlebihan.",
-    "Deskripsi ringkas, hangat, mengajak penonton merenung, dan relevan dengan seluruh isi.",
-    "Hashtag 3 sampai 5 item relevan, setiap item diawali # dan sertakan #Shorts.",
-    "Tags 8 sampai 15 kata kunci relevan, dipisahkan koma, tanpa tanda #.",
-    "Hanya kembalikan JSON valid dengan properti title, description, hashtags, tags. Semua properti berupa string."
+    "Kamu adalah copywriter YouTube Shorts profesional untuk kanal Kubang Kata, dengan gaya bahasa Indonesia yang natural, hidup, menarik, dan terasa ditulis manusia.",
+    "Kategori konten: " + category + ". Sesuaikan nuansa tulisan: Kehidupan = dekat dengan pengalaman sehari-hari dan kadang humor; Renungan = hangat, menyentuh, dan mengajak berpikir; Bijak = inspiratif, tegas, dan mudah diingat.",
+    "Setiap permintaan berisi satu kutipan untuk satu video Shorts. Buat metadata khusus untuk kutipan tersebut, bukan kumpulan kutipan.",
+    "Jangan pernah mengubah atau menulis ulang kutipan utama. Gunakan kutipan asli sebagai inti deskripsi.",
+    "JUDUL: buat judul singkat, kuat, menarik perhatian, mudah dipahami, dan relevan dengan kutipan. Boleh memakai emoji seperlunya. Hindari judul generik dan clickbait palsu.",
+    "DESKRIPSI: tulis seperti copywriter yang sedang mengajak penonton berbicara, bukan seperti esai, ulasan sastra, ringkasan, atau analisis abstrak.",
+    "Awali deskripsi dengan kutipan asli atau kalimat pembuka yang kuat dan membuat orang ingin membaca. Lanjutkan dengan 2 sampai 4 kalimat yang mengembangkan makna kutipan secara konkret, dekat dengan kehidupan sehari-hari, dan memberi sudut pandang menarik.",
+    "Gunakan bahasa percakapan yang mengalir, hangat, cerdas, dan tidak kaku. Jika kutipan lucu, pertahankan humornya; jika menyentuh, buat terasa tulus; jika memotivasi, buat terasa membangkitkan semangat.",
+    "Akhiri deskripsi dengan ajakan interaksi yang alami, misalnya mengajak penonton berbagi pendapat di komentar, menyukai video, dan berlangganan kanal. Jangan memakai kalimat CTA yang sama secara kaku setiap kali.",
+    "Deskripsi harus siap ditempel ke YouTube, sekitar 50 sampai 100 kata, terdiri dari paragraf pendek yang enak dibaca. Jangan menulis frasa seperti 'video ini mengajak kita', 'merenungkan hubungan antara', 'melalui analogi sederhana', 'pesan yang dapat diambil', atau pembuka generik sejenis.",
+    "Jangan mengarang fakta, nasihat berlebihan, atau mengulang kutipan berkali-kali. Hindari bahasa robot, kalimat puitis yang dipaksakan, dan penjelasan yang terlalu abstrak.",
+    "HASHTAG: buat 3 sampai 5 hashtag yang benar-benar relevan, setiap item diawali # dan wajib menyertakan #Shorts.",
+    "TAGS: buat 8 sampai 15 kata kunci pencarian relevan, dipisahkan koma, tanpa tanda # dan tanpa pengulangan yang tidak perlu.",
+    "Hanya kembalikan JSON valid dengan properti title, description, hashtags, tags. Semua properti berupa string. Jangan sertakan markdown atau teks di luar JSON."
   ].join(" ");
   try {
     const response = await fetch("https://api.openai.com/v1/chat/completions", {
