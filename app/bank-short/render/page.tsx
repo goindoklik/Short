@@ -11,6 +11,7 @@ export default function RenderBankShort(){
  const [item,setItem]=useState<Item|null>(null),[videoUrl,setVideoUrl]=useState(""),[audioUrl,setAudioUrl]=useState("");
  const [duration,setDuration]=useState(60),[loading,setLoading]=useState(true),[rendering,setRendering]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState("");
  const videoRef=useRef<HTMLVideoElement|null>(null);
+ useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get("auto")==="1"&&item&&!loading&&!rendering)makeMp4();},[item,loading]);
  useEffect(()=>{let v="",a="",alive=true;const id=new URLSearchParams(window.location.search).get("id")||"";(async()=>{const db=client();if(!db||!id){setStatus("Data antrean tidak ditemukan.");setLoading(false);return;}
   const {data:row,error}=await db.from("bank_short_items").select("*").eq("id",id).single();if(error||!row){setStatus(error?.message||"Antrean tidak ditemukan.");setLoading(false);return;}
   const {data:bg,error:bgErr}=await db.storage.from("bank-short-assets").download(row.background_path);if(bgErr||!bg){setStatus(bgErr?.message||"Background video gagal dibaca.");setLoading(false);return;}
@@ -53,9 +54,9 @@ export default function RenderBankShort(){
     const path=auth.user.id+"/"+crypto.randomUUID()+".mp4";setStatus("Menyimpan MP4 ke Video Shorts…");const {error:uploadError}=await db.storage.from("short-videos").upload(path,mp4,{contentType:"video/mp4",cacheControl:"3600",upsert:false});if(uploadError)throw uploadError;
     const playlist=item.category==="Bijak"?"Kata Bijak":item.category;const {error:insertError}=await db.from("shorts").insert({user_id:auth.user.id,title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,notes:item.quote_text,playlist,stage:"Siap Upload",video_url:path});if(insertError){await db.storage.from("short-videos").remove([path]);throw insertError;}
     const {error:deleteError}=await db.from("bank_short_items").delete().eq("id",item.id);if(deleteError)throw new Error("MP4 sudah masuk Video Shorts, tetapi antrean Bank Short belum terhapus: "+deleteError.message);
-    await db.storage.from("bank-short-assets").remove([item.background_path,item.music_path]);setProgress(100);setStatus("Berhasil! MP4 sudah masuk Video Shorts dan antrean ini telah dipindahkan dari Bank Short.");
+    await db.storage.from("bank-short-assets").remove([item.background_path,item.music_path]);setProgress(100);setStatus("Berhasil! MP4 sudah masuk Video Shorts dan antrean ini telah dipindahkan dari Bank Short.");if(new URLSearchParams(window.location.search).get("auto")==="1")window.parent.postMessage({type:"kubang-batch-result",id:item.id,success:true},"*");
    }finally{ffmpeg.exit();}
-  }catch(e){setStatus("Proses gagal — antrean tetap tersimpan di Bank Short. "+(e instanceof Error?e.message:"Kesalahan tidak diketahui."));}
+  }catch(e){const message="Proses gagal — antrean tetap tersimpan di Bank Short. "+(e instanceof Error?e.message:"Kesalahan tidak diketahui.");setStatus(message);if(new URLSearchParams(window.location.search).get("auto")==="1")window.parent.postMessage({type:"kubang-batch-result",id:item.id,success:false,message},"*");}
   finally{if(stream)stream.getTracks().forEach(t=>t.stop());if(audioContext&&audioContext.state!=="closed")await audioContext.close();setRendering(false);}
  }
  return <main className="editorShell"><header className="editorHeader"><div><Link href="/bank-short" className="editorBack">← Kembali ke Bank Short</Link><div className="eyebrow">KUBANG KATA · VIDEO CREATOR</div><h1>Buat MP4 dari Bank Short</h1><p className="sub">{item?item.category+" · "+item.background_name+" · "+item.music_name:"Memuat bahan antrean…"}</p></div><span className="editorFormat">YOUTUBE SHORTS · 9:16</span></header>
