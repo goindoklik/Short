@@ -8,7 +8,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
   const state = crypto.randomUUID() + "." + user.id;
   const key = await crypto.subtle.importKey("raw",new TextEncoder().encode(env.GOOGLE_CLIENT_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const signature = await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(state));
-  const sig = btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+  const sig = btoa(String.fromCharCode(...new Uint8Array(signature))).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
   const signedState = state + "." + sig;
   const params = new URLSearchParams({
     client_id:env.GOOGLE_CLIENT_ID,
