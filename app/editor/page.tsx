@@ -266,8 +266,6 @@ export default function EditorPage() {
       setDownloadUrl(URL.createObjectURL(mp4Blob));
       setRenderProgress(100);
       setRenderStatus("Selesai. Video MP4 siap diunduh.");
-      ffmpeg.exit();
-
       // Simpan hasil MP4 ke Supabase agar otomatis muncul di Daftar Short.
       setSaveStatus("Menyimpan video ke Daftar Short...");
       try {
@@ -303,6 +301,9 @@ export default function EditorPage() {
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
+      }
+      } finally {
+        ffmpeg.exit();
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
