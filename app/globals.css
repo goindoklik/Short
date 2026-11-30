@@ -90,3 +90,17 @@
  .studioEditForm .studioThumbnailPreview{width:min(100%,260px);justify-self:center}
  .studioThumbnailPreview img,.studioThumbnailEmpty{max-height:420px}
 }
+
+
+/* Thumbnail preview is a separate panel beside the metadata edit box */
+.studioEditLayout{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:14px;align-items:start;margin:14px 0 3px}
+.studioEditLayout>.studioEditForm{margin:0;min-width:0}
+.studioEditLayout>.studioThumbnailPreview{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px;background:#fff;border:1px solid #e7e5ee;border-radius:10px;min-width:0}
+.studioEditLayout>.studioThumbnailPreview>b{align-self:flex-start;font-size:11px;color:#37324f}
+.studioEditLayout .studioThumbnailPreview img{width:100%;max-height:390px;aspect-ratio:9/16;object-fit:cover}
+.studioEditLayout .studioThumbnailEmpty{max-height:390px}
+@media(max-width:650px){
+ .studioEditLayout{grid-template-columns:1fr}
+ .studioEditLayout>.studioThumbnailPreview{width:min(100%,240px);justify-self:center}
+ .studioEditLayout .studioThumbnailPreview img,.studioEditLayout .studioThumbnailEmpty{max-height:420px}
+}
