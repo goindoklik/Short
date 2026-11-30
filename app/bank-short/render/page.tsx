@@ -2,23 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 
 type Item={id:string;category:"Kehidupan"|"Renungan"|"Bijak";quote_text:string;background_path:string;background_name:string;music_path:string;music_name:string};
 function client(){const u=process.env.NEXT_PUBLIC_SUPABASE_URL,k=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;return u&&k?createClient(u,k):null;}
 
 export default function RenderBankShort(){
- const params=useSearchParams();const id=params.get("id")||"";
  const [item,setItem]=useState<Item|null>(null),[videoUrl,setVideoUrl]=useState(""),[audioUrl,setAudioUrl]=useState("");
  const [duration,setDuration]=useState(60),[loading,setLoading]=useState(true),[rendering,setRendering]=useState(false),[progress,setProgress]=useState(0),[status,setStatus]=useState("");
  const videoRef=useRef<HTMLVideoElement|null>(null);
- useEffect(()=>{let v="",a="",alive=true;(async()=>{const db=client();if(!db||!id){setStatus("Data antrean tidak ditemukan.");setLoading(false);return;}
+ useEffect(()=>{let v="",a="",alive=true;const id=new URLSearchParams(window.location.search).get("id")||"";(async()=>{const db=client();if(!db||!id){setStatus("Data antrean tidak ditemukan.");setLoading(false);return;}
   const {data:row,error}=await db.from("bank_short_items").select("*").eq("id",id).single();if(error||!row){setStatus(error?.message||"Antrean tidak ditemukan.");setLoading(false);return;}
   const {data:bg,error:bgErr}=await db.storage.from("bank-short-assets").download(row.background_path);if(bgErr||!bg){setStatus(bgErr?.message||"Background video gagal dibaca.");setLoading(false);return;}
   const {data:music,error:musicErr}=await db.storage.from("bank-short-assets").download(row.music_path);if(musicErr||!music){setStatus(musicErr?.message||"Musik latar gagal dibaca.");setLoading(false);return;}
   v=URL.createObjectURL(bg);a=URL.createObjectURL(music);if(alive){setItem(row as Item);setVideoUrl(v);setAudioUrl(a);setLoading(false);}else{URL.revokeObjectURL(v);URL.revokeObjectURL(a);}
- })();return()=>{alive=false;if(v)URL.revokeObjectURL(v);if(a)URL.revokeObjectURL(a);};},[id]);
+ })();return()=>{alive=false;if(v)URL.revokeObjectURL(v);if(a)URL.revokeObjectURL(a);};},[]);
  async function makeMp4(){
   const db=client();if(!db||!item||!videoUrl||!audioUrl)return;
   if(typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream){setStatus("Gunakan Chrome atau Edge versi terbaru untuk membuat MP4.");return;}
