@@ -276,6 +276,28 @@ export default function EditorPage() {
           throw new Error("Silakan masuk melalui dashboard terlebih dahulu, lalu buat video kembali agar tersimpan.");
         }
         const userId = authData.user.id;
+        const { data: sessionData } = await supabase.auth.getSession();
+        const accessToken = sessionData.session?.access_token;
+        if (!accessToken) throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
+
+        setSaveStatus("Membuat judul, deskripsi, hashtag, dan tag dengan AI...");
+        const metadataResponse = await fetch("/api/short-metadata", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: "Bearer " + accessToken
+          },
+          body: JSON.stringify({
+            text: quoteLines.join("\n"),
+            title: quoteLines[0] || "Kubang Kata"
+          })
+        });
+        const metadata = await metadataResponse.json();
+        if (!metadataResponse.ok) {
+          throw new Error(metadata.error || "AI gagal membuat metadata video.");
+        }
+
+        setSaveStatus("Metadata selesai. Menyimpan video dan detail ke Daftar Short...");
         const filePath = `${userId}/${crypto.randomUUID()}.mp4`;
         const { error: uploadError } = await supabase.storage.from("short-videos").upload(filePath, mp4Blob, {
           contentType: "video/mp4",
@@ -285,20 +307,20 @@ export default function EditorPage() {
         if (uploadError) throw uploadError;
         const { data: row, error: insertError } = await supabase.from("shorts").insert({
           user_id: userId,
-          title: `Short Baru ${new Date().toLocaleString("id-ID")}`,
+          title: metadata.title,
           stage: "Siap Upload",
           video_url: filePath,
-          description: null,
+          description: metadata.description,
           notes: quoteLines.join("\n"),
-          hashtags: null,
-          tags: null
+          hashtags: metadata.hashtags,
+          tags: metadata.tags
         }).select("id").single();
         if (insertError) {
           await supabase.storage.from("short-videos").remove([filePath]);
           throw insertError;
         }
         setSavedShortId(row.id);
-        setSaveStatus("Video berhasil disimpan. Silakan lengkapi judul, deskripsi, hashtag, dan tag di Daftar Short.");
+        setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, dan tag sudah tersimpan di Daftar Short.");
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
