@@ -73,8 +73,10 @@ export default function ShortsPage(){
   try{
    const {data:sessionData,error:sessionError}=await db.auth.getSession();
    if(sessionError||!sessionData.session?.access_token)throw new Error("Sesi login tidak ditemukan. Silakan masuk kembali.");
-   const sourceText=(row.notes||row.description||row.title||"Kata bijak kehidupan").slice(0,5000);
-   const response=await fetch("/api/thumbnail",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+sessionData.session.access_token},body:JSON.stringify({text:sourceText,title:row.title})});
+   const currentTitle=drafts[row.id]?.title||row.title;
+   const sourceText=(row.notes||drafts[row.id]?.description||row.description||currentTitle||"").slice(0,5000);
+   if(!row.notes&&!drafts[row.id]?.description&&!row.description&&/^Short Baru/i.test(currentTitle))throw new Error("Lengkapi judul atau deskripsi video terlebih dahulu agar AI memahami isi Short.");
+   const response=await fetch("/api/thumbnail",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+sessionData.session.access_token},body:JSON.stringify({text:sourceText,title:currentTitle})});
    const result=await response.json();
    if(!response.ok)throw new Error(result.error||"AI gagal membuat gambar thumbnail.");
    const image=new Image();image.src="data:image/png;base64,"+result.image;await image.decode();
@@ -89,7 +91,7 @@ export default function ShortsPage(){
    words.forEach(word=>{const next=line?line+" "+word:word;if(ctx.measureText(next).width>860&&line){lines.push(line);line=word;}else line=next;});if(line)lines.push(line);
    const startY=990-((lines.length-1)*105)/2;ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="800 82px Arial,sans-serif";ctx.fillStyle="#ffffff";ctx.shadowColor="rgba(0,0,0,.75)";ctx.shadowBlur=24;ctx.shadowOffsetY=5;
    lines.forEach((line,index)=>ctx.fillText(line,540,startY+index*105,900));ctx.restore();
-   ctx.save();ctx.textAlign="center";ctx.font="700 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.86)";ctx.letterSpacing="5px";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
+   ctx.save();ctx.textAlign="center";ctx.font="700 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.86)";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Gagal menyiapkan file thumbnail.")),"image/png"));
    const {data:auth}=await db.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir.");
    const path=auth.user.id+"/"+row.id+"-"+Date.now()+".png";
