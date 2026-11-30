@@ -8,7 +8,7 @@ type Plan = {id:string;content_type:"Shorts"|"Video Panjang";category:string;tit
 let sb:SupabaseClient|null=null;
 function client(){if(!sb&&process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)sb=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);return sb;}
 const shortTimes=["11:30","17:30","20:30"];
-const longDays=[2,5,0];
+const longDays=[1,3,6];
 const playlists=["Kehidupan","Kata Bijak","Renungan"];
 const isoLocal=(d:Date)=>{const p=(n:number)=>String(n).padStart(2,"0");return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00+07:00`;};
 const weekStart=(base:Date)=>{const d=new Date(base);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7));return d;};
