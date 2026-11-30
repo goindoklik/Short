@@ -47,7 +47,9 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     "Urutan hashtag: mulai dengan #KubangKata, lalu 2 sampai 4 hashtag tema/kategori, 2 sampai 3 hashtag suasana atau topik spesifik kutipan, kemudian hashtag penemuan seperti #QuotesIndonesia, #Shorts, dan #YouTubeShorts bila relevan.",
     "Untuk kutipan humor kehidupan, gunakan variasi seperti #KataBijakLucu, #KataBijakKehidupan, #MotivasiHidup, #HumorKehidupan, #QuotesIndonesia, #KataKataLucu. Untuk kutipan serius atau renungan, pilih hashtag yang sesuai dan jangan memaksakan hashtag lucu.",
     "Pastikan hashtag ditulis dengan kapitalisasi yang mudah dibaca, setiap item diawali #, tidak duplikat, dan semuanya dikembalikan dalam satu string dipisahkan spasi.",
-    "TAGS: buat 8 sampai 15 kata kunci pencarian relevan, dipisahkan koma, tanpa tanda # dan tanpa pengulangan yang tidak perlu.",
+    "TAGS: buat 15 sampai 20 tag YouTube seperti daftar tag yang disusun editor untuk video ini. Gunakan kombinasi kata kunci utama dari kutipan, variasi frasa pencarian, tema/kategori, suasana atau humor, dan istilah relevan untuk penonton Indonesia. Prioritaskan frasa spesifik dan kata kunci yang benar-benar mungkin dicari penonton; jangan sekadar mengulang kata yang sama dengan susunan berbeda.",
+    "Untuk kutipan humor kehidupan, contoh gaya tag: kata bijak, kata bijak lucu, kata bijak kehidupan, kata kata kehidupan, motivasi hidup, humor kehidupan, quotes lucu, quotes kehidupan, kata kata lucu, motivasi lucu, hiburan lucu, inspirasi kehidupan, kata bijak singkat, quotes indonesia, kehidupan sehari hari, kebahagiaan hidup, kubang kata, shorts indonesia, youtube shorts. Sesuaikan daftar dengan isi kutipan; jangan menyalin contoh jika tidak relevan.",
+    "Tulis tags dalam satu string, dipisahkan koma dan spasi, tanpa tanda #. Hindari tag terlalu umum, duplikat, tag yang tidak berhubungan, dan variasi yang hanya berbeda satu kata tanpa nilai pencarian tambahan.",
     "Hanya kembalikan JSON valid dengan properti title, description, hashtags, tags. Semua properti berupa string. Jangan sertakan markdown atau teks di luar JSON."
   ].join(" ");
   try {
