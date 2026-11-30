@@ -116,8 +116,8 @@ export default function BankShortPage(){
    <div className="bankTabs">{categories.map(name=><button key={name} className={category===name?"bankTab active":"bankTab"} onClick={()=>setCategory(name)}>{name}<span>{items.filter(x=>x.category===name).length}</span></button>)}</div>
    <div className="bankAddPanel">
     <div className="bankAddHeading"><div><b>7 Slot Kata Bijak · {category}</b><small>Satu slot untuk satu tampilan teks dalam video. Isi ketujuh slot sebelum membuat metadata.</small></div></div>
-    <div className="bankQuoteSlots">{slots.map((value,index)=><label className="bankField" key={index}>Slot {index+1}<textarea value={value} onChange={e=>changeSlot(index,e.target.value)} placeholder={"Masukkan kata bijak "+(index+1)+"…"} rows={2}/></label>)}</div>
-    <button className="shortsButton" disabled={generating} onClick={createDraft}>{generating?"Membuat metadata & menyimpan…":"✦ Buat Otomatis"}</button>
+    <div className="bankQuoteSlots">{slots.slice(0,6).map((value,index)=><label className="bankField" key={index}>Slot {index+1}<textarea value={value} onChange={e=>changeSlot(index,e.target.value)} placeholder={"Masukkan kata bijak "+(index+1)+"…"} rows={2}/></label>)}</div>
+    <div className="bankLastSlotRow"><label className="bankField">Slot 7<textarea value={slots[6]} onChange={e=>changeSlot(6,e.target.value)} placeholder="Masukkan kata bijak 7…" rows={2}/></label><button className="shortsButton bankAutoButton" disabled={generating} onClick={createDraft}>{generating?"Membuat metadata & menyimpan…":"✦ Buat Otomatis"}</button></div>
     <small className="bankLaterNote">Setiap draft dilengkapi background video dan musik latar secara terpisah.</small>
    </div>
    {error&&<p className="shortError">{error}</p>}
