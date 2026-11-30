@@ -88,7 +88,18 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
         const thumbFile=await fetch(thumbUrl);
         if(!thumbFile.ok) throw new Error("File thumbnail tidak dapat dibaca.");
         const imageBytes=await thumbFile.arrayBuffer();
-        if(imageBytes.byteLength>2*1024*1024) throw new Error("Ukuran thumbnail melebihi batas YouTube 2 MB.");
+        if(imageBytes.byteLength>50*1024*1024) throw new Error("Ukuran thumbnail melebihi batas YouTube 50 MB.");
+        let processingStatus="";
+        for(let attempt=0;attempt<6;attempt++){
+          const processing=await fetch("https://www.googleapis.com/youtube/v3/videos?part=processingDetails&id="+encodeURIComponent(videoId),{headers:{authorization:"Bearer "+accessToken}});
+          if(!processing.ok) throw new Error("Gagal memeriksa status pemrosesan video YouTube.");
+          const processingData=await processing.json() as {items?:Array<{processingDetails?:{processingStatus?:string}}>};
+          processingStatus=processingData.items?.[0]?.processingDetails?.processingStatus||"";
+          if(processingStatus==="succeeded") break;
+          if(processingStatus==="failed") throw new Error("YouTube gagal memproses video, thumbnail belum dapat dipasang.");
+          if(attempt<5) await new Promise(resolve=>setTimeout(resolve,3000));
+        }
+        if(processingStatus!=="succeeded") throw new Error("Video sudah terkirim, tetapi masih diproses YouTube. Tunggu sebentar lalu klik Kirim Thumbnail untuk mencoba lagi.");
         const thumbResponse=await fetch("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId="+encodeURIComponent(videoId)+"&uploadType=media",{
           method:"POST",
           headers:{authorization:"Bearer "+accessToken,"content-type":"image/png"},
