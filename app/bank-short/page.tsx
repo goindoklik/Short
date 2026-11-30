@@ -82,9 +82,9 @@ export default function BankShortPage(){
  async function uploadAsset(item:Item,kind:"background"|"music",file:File){
   const client=db();if(!client)return;
   const isVideo=kind==="background";
-  const allowed=isVideo?["video/mp4","video/webm"]:["audio/mpeg","audio/mp3","audio/mp4","audio/aac","audio/wav","audio/x-wav","audio/ogg"];
+  const allowed=isVideo?["video/mp4","video/webm"]:["audio/mpeg","audio/mp4","audio/aac","audio/wav","audio/x-wav"];
   const max=isVideo?100:25;
-  if(!allowed.includes(file.type)){setError(isVideo?"Gunakan video MP4 atau WebM.":"Gunakan musik MP3, M4A, WAV, atau OGG.");return;}
+  if(!allowed.includes(file.type)){setError(isVideo?"Gunakan video MP4 atau WebM.":"Gunakan musik MP3, M4A, AAC, atau WAV.");return;}
   if(file.size>max*1024*1024){setError("Ukuran file maksimal "+max+" MB.");return;}
   setBusy(item.id+":"+kind);setError("");
   const {data:auth}=await client.auth.getUser();if(!auth.user){setError("Sesi login tidak ditemukan.");setBusy("");return;}
@@ -138,7 +138,7 @@ export default function BankShortPage(){
      </div>}
      <div className="bankAssetPanel">
       <div className="bankAssetField"><div><b>Background video</b><small>{item.background_name||"Belum ditambahkan"} · MP4 / WebM · Maks. 100 MB</small></div><label className="shortsButton secondary bankUploadButton">{busy===item.id+":background"?"Mengunggah…":item.background_path?"Ganti Video":"Tambah Video"}<input type="file" accept="video/mp4,video/webm" disabled={!!busy} onChange={e=>{const f=e.target.files?.[0];if(f)uploadAsset(item,"background",f);e.currentTarget.value="";}}/></label></div>
-      <div className="bankAssetField"><div><b>Musik latar</b><small>{item.music_name||"Belum ditambahkan"} · MP3 / M4A / WAV / OGG · Maks. 25 MB</small></div><label className="shortsButton secondary bankUploadButton">{busy===item.id+":music"?"Mengunggah…":item.music_path?"Ganti Musik":"Tambah Musik"}<input type="file" accept="audio/mpeg,audio/mp3,audio/mp4,audio/aac,audio/wav,audio/x-wav,audio/ogg" disabled={!!busy} onChange={e=>{const f=e.target.files?.[0];if(f)uploadAsset(item,"music",f);e.currentTarget.value="";}}/></label></div>
+      <div className="bankAssetField"><div><b>Musik latar</b><small>{item.music_name||"Belum ditambahkan"} · MP3 / M4A / WAV / OGG · Maks. 25 MB</small></div><label className="shortsButton secondary bankUploadButton">{busy===item.id+":music"?"Mengunggah…":item.music_path?"Ganti Musik":"Tambah Musik"}<input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/x-wav" disabled={!!busy} onChange={e=>{const f=e.target.files?.[0];if(f)uploadAsset(item,"music",f);e.currentTarget.value="";}}/></label></div>
      </div>
      {item.background_path&&item.music_path?<div className="bankDraftActions"><Link className="shortsButton bankMake" href={"/bank-short/render?id="+encodeURIComponent(item.id)}>Lanjut Buat MP4 →</Link></div>:<small className="bankLaterNote">Lengkapi kedua aset untuk melanjutkan ke proses pembuatan MP4.</small>}
     </article>)}</div>}
