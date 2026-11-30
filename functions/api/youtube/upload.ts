@@ -24,7 +24,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     });
     const signedData=await signedResponse.json() as {signedURL?:string};
     if(!signedResponse.ok||!signedData.signedURL)throw new Error("Gagal menyiapkan file video dari penyimpanan.");
-    const signedUrl=signedData.signedURL.startsWith("http")?signedData.signedURL:supabaseUrl(env)+"/storage/v1"+signedData.signedURL;
+    const signedUrl=signedData.signedURL.startsWith("http")?signedData.signedURL:baseUrl+"/storage/v1"+signedData.signedURL;
     const fileResponse=await fetch(signedUrl);
     if(!fileResponse.ok||!fileResponse.body)throw new Error("File MP4 gagal dibaca dari penyimpanan.");
     const title=String(row.title||"Kubang Kata").slice(0,100);
