@@ -12,7 +12,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
   if(!baseUrl||!serviceKey) return json({error:"Konfigurasi Supabase server belum lengkap."},503);
 
   try {
-    const rows=await adminRequest(env,"shorts?user_id=eq."+encodeURIComponent(user.id)+"&id=eq."+encodeURIComponent(input.id)+"&select=id,title,description,hashtags,tags,video_url,thumbnail_url,scheduled_at,youtube_video_id&limit=1") as Array<Record<string,unknown>>;
+    const rows=await adminRequest(env,"shorts?user_id=eq."+encodeURIComponent(user.id)+"&id=eq."+encodeURIComponent(input.id)+"&select=id,title,description,hashtags,tags,video_url,thumbnail_url,scheduled_at,youtube_video_id,playlist&limit=1") as Array<Record<string,unknown>>;
     const row=rows[0];
     if(!row) return json({error:"Short tidak ditemukan."},404);
     const existingVideoId=typeof row.youtube_video_id==="string"?row.youtube_video_id:"";
@@ -113,7 +113,33 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     } else {
       thumbnailWarning="Video terkirim, tetapi thumbnail belum dibuat di Daftar Short.";
     }
-    return json({success:true,youtube_video_id:videoId,youtube_url:"https://www.youtube.com/watch?v="+videoId,scheduled_at:row.scheduled_at,thumbnail_uploaded:thumbnailUploaded,thumbnail_warning:thumbnailWarning||undefined});
+    let playlistAdded=false;
+    let playlistWarning="";
+    const playlistName=typeof row.playlist==="string"?row.playlist:"";
+    if(playlistName) {
+      try {
+        const listResponse=await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50",{headers:{authorization:"Bearer "+accessToken}});
+        const listData=await listResponse.json() as {items?:Array<{id:string;snippet?:{title?:string}}>;error?:{message?:string}};
+        if(!listResponse.ok) throw new Error(listData.error?.message||"Gagal membaca playlist channel YouTube.");
+        const target=listData.items?.find(item=>item.snippet?.title?.trim().toLocaleLowerCase()===playlistName.trim().toLocaleLowerCase());
+        if(!target) {
+          playlistWarning="Playlist \""+playlistName+"\" belum ditemukan di channel YouTube. Buat playlist dengan nama yang sama, lalu klik Kirim Thumbnail & Playlist untuk menambahkan video."; 
+        } else {
+          const existingResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=id&playlistId="+encodeURIComponent(target.id)+"&videoId="+encodeURIComponent(videoId)+"&maxResults=1",{headers:{authorization:"Bearer "+accessToken}});
+          const existingData=await existingResponse.json() as {items?:Array<{id:string}>;error?:{message?:string}};
+          if(!existingResponse.ok) throw new Error(existingData.error?.message||"Gagal memeriksa isi playlist YouTube.");
+          if(!existingData.items?.length) {
+            const addResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet",{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({snippet:{playlistId:target.id,resourceId:{kind:"youtube#video",videoId}}})});
+            const addData=await addResponse.json() as {id?:string;error?:{message?:string}};
+            if(!addResponse.ok||!addData.id) throw new Error(addData.error?.message||"YouTube gagal menambahkan video ke playlist.");
+          }
+          playlistAdded=true;
+        }
+      } catch(error) {
+        playlistWarning=error instanceof Error?error.message:"Gagal menambahkan video ke playlist YouTube.";
+      }
+    }
+    return json({success:true,youtube_video_id:videoId,youtube_url:"https://www.youtube.com/watch?v="+videoId,scheduled_at:row.scheduled_at,thumbnail_uploaded:thumbnailUploaded,thumbnail_warning:thumbnailWarning||undefined,playlist_added:playlistAdded,playlist_warning:playlistWarning||undefined});
   } catch(error) {
     return json({error:error instanceof Error?error.message:"Upload ke YouTube gagal."},502);
   }
