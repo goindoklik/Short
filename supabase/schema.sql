@@ -138,3 +138,43 @@ with check (bucket_id='short-thumbnails' and (storage.foldername(name))[1]=(sele
 drop policy if exists "Users delete own short thumbnails" on storage.objects;
 create policy "Users delete own short thumbnails" on storage.objects for delete to authenticated
 using (bucket_id='short-thumbnails' and (storage.foldername(name))[1]=(select auth.uid())::text);
+
+
+-- Bank Short: per-category queue items with their own quote, background, and music.
+create table if not exists public.bank_short_items (
+ id uuid primary key default gen_random_uuid(),
+ user_id uuid not null references auth.users(id) on delete cascade,
+ category text not null check(category in ('Kehidupan','Renungan','Bijak')),
+ quote_text text not null,
+ background_path text not null,
+ background_name text not null,
+ music_path text not null,
+ music_name text not null,
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now()
+);
+create index if not exists bank_short_items_user_category_created_idx
+ on public.bank_short_items(user_id,category,created_at);
+alter table public.bank_short_items enable row level security;
+drop policy if exists "Users manage own bank short items" on public.bank_short_items;
+create policy "Users manage own bank short items" on public.bank_short_items for all to authenticated
+ using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
+grant select,insert,update,delete on public.bank_short_items to authenticated;
+
+-- Private bucket for Bank Short source video and music files.
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('bank-short-assets','bank-short-assets',false,524288000,array['video/mp4','video/webm','video/quicktime','audio/mpeg','audio/wav','audio/x-wav','audio/mp4','audio/aac'])
+on conflict (id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
+drop policy if exists "Users read own bank short assets" on storage.objects;
+create policy "Users read own bank short assets" on storage.objects for select to authenticated
+using (bucket_id='bank-short-assets' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users upload own bank short assets" on storage.objects;
+create policy "Users upload own bank short assets" on storage.objects for insert to authenticated
+with check (bucket_id='bank-short-assets' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users update own bank short assets" on storage.objects;
+create policy "Users update own bank short assets" on storage.objects for update to authenticated
+using (bucket_id='bank-short-assets' and (storage.foldername(name))[1]=(select auth.uid())::text)
+with check (bucket_id='bank-short-assets' and (storage.foldername(name))[1]=(select auth.uid())::text);
+drop policy if exists "Users delete own bank short assets" on storage.objects;
+create policy "Users delete own bank short assets" on storage.objects for delete to authenticated
+using (bucket_id='bank-short-assets' and (storage.foldername(name))[1]=(select auth.uid())::text);
