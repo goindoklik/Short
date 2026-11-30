@@ -24,7 +24,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     const report=await response.json() as {columnHeaders?:Array<{name:string}>;rows?:Array<Array<string|number>>;error?:{message?:string;errors?:Array<{reason?:string}>}};
     if(!response.ok){
       const message=report.error?.message||"YouTube Analytics gagal mengambil data.";
-      return json({error:response.status===403?"Akses Analytics belum aktif. Hubungkan ulang channel YouTube dan setujui izin Analytics. Detail: "+message:message},response.status);
+      return json({error:response.status===403?"Google menolak akses Analytics. Pastikan YouTube Analytics API aktif di Google Cloud dan hubungkan ulang channel YouTube untuk menyetujui izin Analytics. Detail: "+message:message},response.status);
     }
     const headers=(report.columnHeaders||[]).map(x=>x.name);
     const data=(report.rows||[]).map(values=>Object.fromEntries(headers.map((name,index)=>[name,values[index]])));
