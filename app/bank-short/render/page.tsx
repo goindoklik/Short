@@ -33,7 +33,7 @@ export default function RenderBankShort(){
    audioContext=new AudioContext();const source=audioContext.createMediaElementSource(audio);const destination=audioContext.createMediaStreamDestination();source.connect(destination);await audioContext.resume();
    const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1920;const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas tidak tersedia.");
    stream=canvas.captureStream(30);destination.stream.getAudioTracks().forEach(t=>stream?.addTrack(t));
-   const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error("Browser tidak mendukung format rekaman.");
+   const mime=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error("Browser tidak mendukung format rekaman.");const recordsMp4=mime.startsWith("video/mp4");
    const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:5000000});const chunks:BlobPart[]=[];recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
    const stopped=new Promise<Blob>((resolve,reject)=>{recorder.onerror=()=>reject(new Error("Perekaman gagal."));recorder.onstop=()=>resolve(new Blob(chunks,{type:mime}));});
    const lines=item.quote_text.split("\n").map(x=>x.trim()).filter(Boolean);const start=performance.now();let frame=0,last=0;
@@ -48,8 +48,10 @@ export default function RenderBankShort(){
    };
    recorder.start(1000);await audio.play();frame=requestAnimationFrame(draw);setStatus("Merekam video dan musik…");const webm=await stopped;video.pause();audio.pause();stream.getTracks().forEach(t=>t.stop());await audioContext.close();audioContext=null;
    if(!webm.size)throw new Error("Hasil rekaman kosong.");
-   setStatus("Mengubah rekaman menjadi MP4…");const {createFFmpeg,fetchFile}=await import("@ffmpeg/ffmpeg");const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
-   try{await ffmpeg.load();setProgress(55);ffmpeg.FS("writeFile","input.webm",await fetchFile(webm));await ffmpeg.run("-y","-i","input.webm","-t",String(duration),"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","output.mp4");const data=ffmpeg.FS("readFile","output.mp4");if(!data.length)throw new Error("MP4 hasil konversi kosong.");const mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});
+   let mp4:Blob;
+   if(recordsMp4){setProgress(55);setStatus("Rekaman sudah berformat MP4. Menyiapkan file…");mp4=new Blob([webm],{type:"video/mp4"});}
+   else{setStatus("Memuat mesin konversi MP4…");const {createFFmpeg,fetchFile}=await import("@ffmpeg/ffmpeg");const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
+   try{ffmpeg.setProgress(({ratio}:{ratio:number})=>{if(Number.isFinite(ratio)){setProgress(Math.min(88,55+Math.round(ratio*33)));setStatus("Mengubah rekaman menjadi MP4… "+Math.round(ratio*100)+"%");}});await ffmpeg.load();setStatus("Mesin konversi siap. Mengubah rekaman…");ffmpeg.FS("writeFile","input.webm",await fetchFile(webm));await ffmpeg.run("-y","-i","input.webm","-t",String(duration),"-vf","scale=720:1280:flags=fast_bilinear","-r","24","-c:v","libx264","-preset","ultrafast","-crf","27","-threads","1","-pix_fmt","yuv420p","-c:a","aac","-b:a","128k","-movflags","+faststart","output.mp4");const data=ffmpeg.FS("readFile","output.mp4");if(!data.length)throw new Error("MP4 hasil konversi kosong.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});
     const {data:auth}=await db.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Masuk kembali.");
     const {data:session}=await db.auth.getSession();const token=session.session?.access_token;if(!token)throw new Error("Sesi login tidak ditemukan.");
     setStatus("Membuat judul dan metadata…");const metadataResponse=await fetch("/api/short-metadata",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({text:item.quote_text,title:item.quote_text.split("\n")[0]||"Kubang Kata"})});const metadata=await metadataResponse.json();if(!metadataResponse.ok)throw new Error(metadata.error||"Gagal membuat metadata.");
@@ -57,7 +59,7 @@ export default function RenderBankShort(){
     const playlist=item.category==="Bijak"?"Kata Bijak":item.category;const {error:insertError}=await db.from("shorts").insert({user_id:auth.user.id,title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,notes:item.quote_text,playlist,stage:"Siap Upload",video_url:path});if(insertError){await db.storage.from("short-videos").remove([path]);throw insertError;}
     const {error:deleteError}=await db.from("bank_short_items").delete().eq("id",item.id);if(deleteError)throw new Error("MP4 sudah masuk Video Shorts, tetapi antrean Bank Short belum terhapus: "+deleteError.message);
     await db.storage.from("bank-short-assets").remove([item.background_path,item.music_path]);setProgress(100);setStatus("Berhasil! MP4 sudah masuk Video Shorts dan antrean ini telah dipindahkan dari Bank Short.");if(new URLSearchParams(window.location.search).get("auto")==="1")window.parent.postMessage({type:"kubang-batch-result",id:item.id,success:true},"*");
-   }finally{ffmpeg.exit();}
+   }finally{ffmpeg.exit();}}
   }catch(e){const message="Proses gagal — antrean tetap tersimpan di Bank Short. "+(e instanceof Error?e.message:"Kesalahan tidak diketahui.");setStatus(message);if(new URLSearchParams(window.location.search).get("auto")==="1")window.parent.postMessage({type:"kubang-batch-result",id:item.id,success:false,message},"*");}
   finally{if(stream)stream.getTracks().forEach(t=>t.stop());if(audioContext&&audioContext.state!=="closed")await audioContext.close();setRendering(false);}
  }
