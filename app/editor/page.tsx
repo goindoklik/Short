@@ -289,6 +289,7 @@ export default function EditorPage() {
           stage: "Siap Upload",
           video_url: filePath,
           description: null,
+          notes: quoteLines.join("\n"),
           hashtags: null,
           tags: null
         }).select("id").single();
