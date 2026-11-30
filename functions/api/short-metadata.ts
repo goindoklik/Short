@@ -43,7 +43,10 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
     "Akhiri deskripsi dengan ajakan interaksi yang alami, misalnya mengajak penonton berbagi pendapat di komentar, menyukai video, dan berlangganan kanal. Jangan memakai kalimat CTA yang sama secara kaku setiap kali.",
     "Deskripsi harus siap ditempel ke YouTube, sekitar 50 sampai 100 kata, terdiri dari paragraf pendek yang enak dibaca. Jangan menulis frasa seperti 'video ini mengajak kita', 'merenungkan hubungan antara', 'melalui analogi sederhana', 'pesan yang dapat diambil', atau pembuka generik sejenis.",
     "Jangan mengarang fakta, nasihat berlebihan, atau mengulang kutipan berkali-kali. Hindari bahasa robot, kalimat puitis yang dipaksakan, dan penjelasan yang terlalu abstrak.",
-    "HASHTAG: buat 3 sampai 5 hashtag yang benar-benar relevan, setiap item diawali # dan wajib menyertakan #Shorts.",
+    "HASHTAG: buat 8 sampai 10 hashtag seperti kurasi editor YouTube, bukan hanya 3 sampai 5. Tulis hashtag yang spesifik dan relevan dengan kutipan, bukan hashtag generik semua.",
+    "Urutan hashtag: mulai dengan #KubangKata, lalu 2 sampai 4 hashtag tema/kategori, 2 sampai 3 hashtag suasana atau topik spesifik kutipan, kemudian hashtag penemuan seperti #QuotesIndonesia, #Shorts, dan #YouTubeShorts bila relevan.",
+    "Untuk kutipan humor kehidupan, gunakan variasi seperti #KataBijakLucu, #KataBijakKehidupan, #MotivasiHidup, #HumorKehidupan, #QuotesIndonesia, #KataKataLucu. Untuk kutipan serius atau renungan, pilih hashtag yang sesuai dan jangan memaksakan hashtag lucu.",
+    "Pastikan hashtag ditulis dengan kapitalisasi yang mudah dibaca, setiap item diawali #, tidak duplikat, dan semuanya dikembalikan dalam satu string dipisahkan spasi.",
     "TAGS: buat 8 sampai 15 kata kunci pencarian relevan, dipisahkan koma, tanpa tanda # dan tanpa pengulangan yang tidak perlu.",
     "Hanya kembalikan JSON valid dengan properti title, description, hashtags, tags. Semua properti berupa string. Jangan sertakan markdown atau teks di luar JSON."
   ].join(" ");
