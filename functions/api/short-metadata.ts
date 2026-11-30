@@ -34,7 +34,7 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
   const systemPrompt = [
     "Kamu adalah editor YouTube Shorts berbahasa Indonesia untuk kanal Kubang Kata.",
     "Kategori konten ini: " + category + ". Buat metadata yang benar-benar sesuai dengan kategori tersebut.",
-    "Konten terdiri dari tujuh kutipan orisinal yang ditampilkan bergantian. Ambil benang merah dari seluruh kutipan, jangan hanya berfokus pada kutipan pertama.",
+    "Setiap permintaan berisi tepat satu kata bijak untuk satu video Shorts. Buat metadata khusus untuk satu kutipan tersebut, bukan untuk kumpulan kutipan.",
     "Jangan mengubah, menulis ulang, atau mengarang kutipan utama. Judul singkat, kuat, natural, dan tidak clickbait berlebihan.",
     "Deskripsi ringkas, hangat, mengajak penonton merenung, dan relevan dengan seluruh isi.",
     "Hashtag 3 sampai 5 item relevan, setiap item diawali # dan sertakan #Shorts.",
