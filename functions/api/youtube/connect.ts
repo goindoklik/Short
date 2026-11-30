@@ -17,7 +17,5 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     scope:"https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
     access_type:"offline",prompt:"consent",include_granted_scopes:"true",state:signedState,
   });
-  const response = json({url:"https://accounts.google.com/o/oauth2/v2/auth?"+params.toString()});
-  response.headers.append("set-cookie","kubang_youtube_state="+encodeURIComponent(signedState)+"; HttpOnly; Secure; SameSite=Lax; Path=/api/youtube/callback; Max-Age=600");
-  return response;
+  return new Response(JSON.stringify({url:"https://accounts.google.com/o/oauth2/v2/auth?"+params.toString()}),{status:200,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","set-cookie":"kubang_youtube_state="+encodeURIComponent(signedState)+"; HttpOnly; Secure; SameSite=Lax; Path=/api/youtube/callback; Max-Age=600"}});
 }
