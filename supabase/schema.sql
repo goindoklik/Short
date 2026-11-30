@@ -28,7 +28,7 @@ create table if not exists public.shorts (
  created_at timestamptz not null default now(),
  updated_at timestamptz not null default now()
 );
-create table if not exists public.assets (
+create table if not exists public.youtube_oauth_tokens (\n user_id uuid primary key references auth.users(id) on delete cascade,\n refresh_token text not null,\n channel_title text,\n channel_id text,\n created_at timestamptz not null default now(),\n updated_at timestamptz not null default now()\n);\ncreate table if not exists public.assets (
  id uuid primary key default gen_random_uuid(),
  user_id uuid not null references auth.users(id) on delete cascade,
  short_id uuid references public.shorts(id) on delete cascade,
@@ -60,7 +60,7 @@ create index if not exists production_tasks_user_id_idx on public.production_tas
 create index if not exists production_tasks_short_id_idx on public.production_tasks(short_id);
 
 alter table public.channels enable row level security;
-alter table public.shorts enable row level security;
+alter table public.shorts enable row level security;\nalter table public.youtube_oauth_tokens enable row level security;\nrevoke all on public.youtube_oauth_tokens from anon, authenticated;\ngrant select,insert,update,delete on public.youtube_oauth_tokens to service_role;
 alter table public.assets enable row level security;
 alter table public.production_tasks enable row level security;
 
