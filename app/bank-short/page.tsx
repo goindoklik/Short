@@ -5,75 +5,109 @@ import Link from "next/link";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 type Category = "Kehidupan" | "Renungan" | "Bijak";
-type Item = { id:string; category:Category; quote_text:string; background_path:string; background_name:string; music_path:string; music_name:string; created_at:string };
+type Playlist = "Kehidupan" | "Kata Bijak" | "Renungan";
+type Item = {
+ id:string; category:Category; quote_text:string; title:string|null; description:string|null;
+ hashtags:string|null; tags:string|null; playlist:Playlist|null; status:string;
+ background_path:string|null; background_name:string|null; music_path:string|null; music_name:string|null; created_at:string;
+};
+type Metadata = {title:string;description:string;hashtags:string;tags:string};
+type EditDraft = Metadata & {playlist:Playlist};
 let cached:SupabaseClient|null=null;
 function db(){if(!cached&&process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)cached=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);return cached;}
 const categories:Category[]=["Kehidupan","Renungan","Bijak"];
+const playlistFor=(category:Category):Playlist=>category==="Bijak"?"Kata Bijak":category;
+const emptySlots=()=>Array.from({length:7},()=> "");
 
 export default function BankShortPage(){
  const [category,setCategory]=useState<Category>("Kehidupan");
  const [items,setItems]=useState<Item[]>([]);
- const [quote,setQuote]=useState("");
- const [background,setBackground]=useState<File|null>(null);
- const [music,setMusic]=useState<File|null>(null);
- const [loading,setLoading]=useState(true);
- const [saving,setSaving]=useState(false);
- const [busy,setBusy]=useState("");
+ const [slots,setSlots]=useState<string[]>(emptySlots());
+ const [loading,setLoading]=useState(true),[generating,setGenerating]=useState(false),[busy,setBusy]=useState("");
  const [error,setError]=useState("");
+ const [editing,setEditing]=useState<string|null>(null);
+ const [drafts,setDrafts]=useState<Record<string,EditDraft>>({});
  const load=useCallback(async()=>{
   const client=db();if(!client){setError("Konfigurasi Supabase belum tersedia.");setLoading(false);return;}
   const {data:auth}=await client.auth.getUser();if(!auth.user){setError("Silakan masuk melalui dashboard terlebih dahulu.");setLoading(false);return;}
-  const {data,error}=await client.from("bank_short_items").select("id,category,quote_text,background_path,background_name,music_path,music_name,created_at").order("created_at",{ascending:true});
+  const {data,error}=await client.from("bank_short_items").select("id,category,quote_text,title,description,hashtags,tags,playlist,status,background_path,background_name,music_path,music_name,created_at").order("created_at",{ascending:false});
   if(error)setError(error.message);else setItems((data||[]) as Item[]);
   setLoading(false);
  },[]);
  useEffect(()=>{load();},[load]);
  const visible=items.filter(x=>x.category===category);
- async function addItem(){
+ function changeSlot(index:number,value:string){setSlots(old=>old.map((x,i)=>i===index?value:x));}
+ async function createDraft(){
   const client=db();if(!client)return;
-  if(!quote.trim()||!background||!music){setError("Lengkapi teks kata bijak, background video, dan musik latar.");return;}
-  const {data:auth}=await client.auth.getUser();if(!auth.user){setError("Sesi login tidak ditemukan.");return;}
-  setSaving(true);setError("");
-  const base=auth.user.id+"/"+crypto.randomUUID();
-  const bgPath=base+"-background-"+background.name.replace(/[^a-zA-Z0-9._-]/g,"_");
-  const musicPath=base+"-music-"+music.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  const quotes=slots.map(x=>x.trim());
+  if(quotes.some(x=>!x)){setError("Isi ketujuh slot kata bijak terlebih dahulu.");return;}
+  const source=quotes.join("\n");
+  const {data:sessionData,error:sessionError}=await client.auth.getSession();
+  const token=sessionData.session?.access_token;
+  if(sessionError||!token){setError("Sesi login tidak ditemukan. Silakan masuk kembali.");return;}
+  setGenerating(true);setError("");
   try{
-   const {error:bgError}=await client.storage.from("bank-short-assets").upload(bgPath,background,{contentType:background.type||"video/mp4",upsert:false});
-   if(bgError)throw bgError;
-   const {error:musicError}=await client.storage.from("bank-short-assets").upload(musicPath,music,{contentType:music.type||"audio/mpeg",upsert:false});
-   if(musicError){await client.storage.from("bank-short-assets").remove([bgPath]);throw musicError;}
-   const {data:row,error:insertError}=await client.from("bank_short_items").insert({user_id:auth.user.id,category,quote_text:quote.trim(),background_path:bgPath,background_name:background.name,music_path:musicPath,music_name:music.name}).select("id,category,quote_text,background_path,background_name,music_path,music_name,created_at").single();
-   if(insertError){await client.storage.from("bank-short-assets").remove([bgPath,musicPath]);throw insertError;}
-   setItems(old=>[...old,row as Item]);setQuote("");setBackground(null);setMusic(null);
-   const bgInput=document.getElementById("bank-bg") as HTMLInputElement|null;const musicInput=document.getElementById("bank-music") as HTMLInputElement|null;if(bgInput)bgInput.value="";if(musicInput)musicInput.value="";
-  }catch(e){setError(e instanceof Error?e.message:"Gagal menyimpan antrean Bank Short.");}
-  setSaving(false);
+   const response=await fetch("/api/short-metadata",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+token},body:JSON.stringify({text:source,category})});
+   const metadata=await response.json() as Metadata & {error?:string};
+   if(!response.ok)throw new Error(metadata.error||"Gagal membuat metadata otomatis.");
+   const {data:auth}=await client.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Masuk kembali.");
+   const row={user_id:auth.user.id,category,quote_text:source,title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,playlist:playlistFor(category),status:"Draft"};
+   const {data:saved,error:insertError}=await client.from("bank_short_items").insert(row).select("id,category,quote_text,title,description,hashtags,tags,playlist,status,background_path,background_name,music_path,music_name,created_at").single();
+   if(insertError)throw insertError;
+   setItems(old=>[saved as Item,...old]);setSlots(emptySlots());
+   setEditing((saved as Item).id);
+   setDrafts(old=>({...old,[(saved as Item).id]:{title:metadata.title,description:metadata.description,hashtags:metadata.hashtags,tags:metadata.tags,playlist:playlistFor(category)}}));
+  }catch(e){setError(e instanceof Error?e.message:"Gagal menyimpan draft Bank Short.");}
+  finally{setGenerating(false);}
+ }
+ function startEdit(item:Item){
+  setEditing(editing===item.id?null:item.id);
+  setDrafts(old=>({...old,[item.id]:old[item.id]||{title:item.title||"",description:item.description||"",hashtags:item.hashtags||"",tags:item.tags||"",playlist:item.playlist||playlistFor(item.category)}}));
+ }
+ function changeDraft(id:string,key:keyof EditDraft,value:string){setDrafts(old=>({...old,[id]:{...old[id],[key]:value}}));}
+ async function saveDraft(id:string){
+  const client=db();if(!client)return;const draft=drafts[id];if(!draft?.title.trim()){setError("Judul wajib diisi.");return;}
+  setBusy(id);setError("");
+  const {error}=await client.from("bank_short_items").update({title:draft.title.trim(),description:draft.description,hashtags:draft.hashtags,tags:draft.tags,playlist:draft.playlist,updated_at:new Date().toISOString()}).eq("id",id);
+  if(error)setError(error.message);else{setItems(old=>old.map(x=>x.id===id?{...x,...draft}:x));setEditing(null);}
+  setBusy("");
  }
  async function removeItem(item:Item){
-  if(!confirm("Hapus antrean ini dari Bank Short?"))return;
+  if(!confirm("Hapus draft ini dari Bank Short?"))return;
   const client=db();if(!client)return;setBusy(item.id);setError("");
   const {error}=await client.from("bank_short_items").delete().eq("id",item.id);
-  if(error)setError(error.message);else{await client.storage.from("bank-short-assets").remove([item.background_path,item.music_path]);setItems(old=>old.filter(x=>x.id!==item.id));}
+  if(error)setError(error.message);else{const paths=[item.background_path,item.music_path].filter(Boolean) as string[];if(paths.length)await client.storage.from("bank-short-assets").remove(paths);setItems(old=>old.filter(x=>x.id!==item.id));}
   setBusy("");
  }
  return <main className="shortsPage"><div className="shortsWrap">
-  <header className="shortsTop"><div><Link href="/" className="editorBack">← Dashboard</Link><div className="eyebrow">KUBANG KATA · CONTENT STUDIO</div><h1>Bank Short</h1><p className="sub">Antrean bahan video berdasarkan kategori.</p></div><div className="shortsActions"><Link href="/shorts" className="shortsButton secondary">Video Shorts</Link><button className="shortsButton secondary" onClick={()=>{setLoading(true);load();}}>Muat ulang</button></div></header>
+  <header className="shortsTop"><div><Link href="/" className="editorBack">← Dashboard</Link><div className="eyebrow">KUBANG KATA · CONTENT STUDIO</div><h1>Bank Short</h1><p className="sub">Tulis 7 kata bijak, buat metadata otomatis, lalu simpan sebagai draft.</p></div><div className="shortsActions"><Link href="/shorts" className="shortsButton secondary">Video Shorts</Link><button className="shortsButton secondary" onClick={()=>{setLoading(true);load();}}>Muat ulang</button></div></header>
   <section className="studioPanel">
    <div className="bankTabs">{categories.map(name=><button key={name} className={category===name?"bankTab active":"bankTab"} onClick={()=>setCategory(name)}>{name}<span>{items.filter(x=>x.category===name).length}</span></button>)}</div>
    <div className="bankAddPanel">
-    <div className="bankAddHeading"><div><b>Tambah antrean {category}</b><small>Satu baris berisi teks, satu video background, dan satu musik latar.</small></div></div>
-    <label className="bankField">Kata bijak<textarea value={quote} onChange={e=>setQuote(e.target.value)} placeholder="Masukkan teks kata bijak. Satu baris akan tampil bergantian dalam video." rows={3}/></label>
-    <div className="bankFileGrid">
-     <label className="bankField">Background video<input id="bank-bg" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>setBackground(e.target.files?.[0]||null)}/><small>{background?.name||"MP4, WebM, MOV"}</small></label>
-     <label className="bankField">Musik latar<input id="bank-music" type="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac" onChange={e=>setMusic(e.target.files?.[0]||null)}/><small>{music?.name||"MP3, WAV, M4A, AAC"}</small></label>
-    </div>
-    <button className="shortsButton" disabled={saving} onClick={addItem}>{saving?"Menyimpan…":"＋ Tambah ke Bank Short"}</button>
+    <div className="bankAddHeading"><div><b>7 Slot Kata Bijak · {category}</b><small>Satu slot untuk satu tampilan teks dalam video. Isi ketujuh slot sebelum membuat metadata.</small></div></div>
+    <div className="bankQuoteSlots">{slots.map((value,index)=><label className="bankField" key={index}>Slot {index+1}<textarea value={value} onChange={e=>changeSlot(index,e.target.value)} placeholder={"Masukkan kata bijak "+(index+1)+"…"} rows={2}/></label>)}</div>
+    <button className="shortsButton" disabled={generating} onClick={createDraft}>{generating?"Membuat metadata & menyimpan…":"✦ Buat Otomatis"}</button>
+    <small className="bankLaterNote">Background video dan musik latar ditambahkan pada tahap berikutnya.</small>
    </div>
    {error&&<p className="shortError">{error}</p>}
-   <div className="bankTableTitle"><b>{category}</b><span>{visible.length} antrean</span></div>
-   {loading?<div className="shortEmpty">Memuat Bank Short…</div>:visible.length===0?<div className="shortEmpty">Belum ada antrean untuk kategori {category}.</div>:
-   <div className="studioTableWrap"><table className="studioTable bankTable"><thead><tr><th>No</th><th>Kata bijak</th><th>Background</th><th>Musik</th><th>Aksi</th></tr></thead><tbody>{visible.map((item,index)=><tr key={item.id}><td>{index+1}</td><td className="bankQuote">{item.quote_text}</td><td><span className="bankFileName">▣ {item.background_name}</span></td><td><span className="bankFileName">♫ {item.music_name}</span></td><td><div className="bankActions"><Link className="shortsButton bankMake" href={"/bank-short/render?id="+encodeURIComponent(item.id)}>Buat MP4</Link><button className="studioDelete" disabled={busy===item.id} title="Hapus antrean" onClick={()=>removeItem(item)}>×</button></div></td></tr>)}</tbody></table></div>}
-  </section>
-  <p className="editorFootnote">Antrean yang berhasil dibuat menjadi MP4 akan otomatis dipindahkan ke Video Shorts. Jika proses gagal, antrean tetap tersimpan di Bank Short.</p>
+   <div className="bankTableTitle"><b>Draft {category}</b><span>{visible.length} draft</span></div>
+   {loading?<div className="shortEmpty">Memuat Bank Short…</div>:visible.length===0?<div className="shortEmpty">Belum ada draft untuk kategori {category}.</div>:
+    <div className="bankDraftList">{visible.map((item,index)=><article className="bankDraftCard" key={item.id}>
+     <div className="bankDraftTop"><div><span className="bankDraftNumber">DRAFT {visible.length-index}</span><h3>{item.title||"Draft tanpa judul"}</h3><p>{item.playlist||playlistFor(item.category)} · {new Date(item.created_at).toLocaleDateString("id-ID")}</p></div><span className="bankDraftStatus">{item.status||"Draft"}</span></div>
+     <p className="bankDraftQuote">{item.quote_text}</p>
+     <div className="bankDraftMeta"><div><b>Deskripsi</b><p>{item.description||"—"}</p></div><div><b>Hashtag</b><p>{item.hashtags||"—"}</p></div><div><b>Tag</b><p>{item.tags||"—"}</p></div></div>
+     <div className="bankDraftActions"><button className="shortsButton secondary" onClick={()=>startEdit(item)}>{editing===item.id?"Tutup Edit":"Edit Metadata"}</button><button className="studioDelete" disabled={busy===item.id} title="Hapus draft" onClick={()=>removeItem(item)}>×</button></div>
+     {editing===item.id&&<div className="bankDraftEditor">
+      <label className="bankField">Judul<input value={drafts[item.id]?.title||""} onChange={e=>changeDraft(item.id,"title",e.target.value)}/></label>
+      <label className="bankField">Deskripsi<textarea rows={4} value={drafts[item.id]?.description||""} onChange={e=>changeDraft(item.id,"description",e.target.value)}/></label>
+      <label className="bankField">Hashtag<input value={drafts[item.id]?.hashtags||""} onChange={e=>changeDraft(item.id,"hashtags",e.target.value)}/></label>
+      <label className="bankField">Tag<input value={drafts[item.id]?.tags||""} onChange={e=>changeDraft(item.id,"tags",e.target.value)}/></label>
+      <label className="bankField">Playlist<select value={drafts[item.id]?.playlist||playlistFor(item.category)} onChange={e=>changeDraft(item.id,"playlist",e.target.value)}><option value="Kehidupan">Kehidupan</option><option value="Kata Bijak">Kata Bijak</option><option value="Renungan">Renungan</option></select></label>
+      <button className="shortsButton" disabled={busy===item.id} onClick={()=>saveDraft(item.id)}>{busy===item.id?"Menyimpan…":"Simpan Perubahan"}</button>
+     </div>}
+     {item.background_path&&item.music_path?<div className="bankDraftActions"><Link className="shortsButton bankMake" href={"/bank-short/render?id="+encodeURIComponent(item.id)}>Buat MP4</Link></div>:<small className="bankLaterNote">Background video dan musik latar belum ditambahkan. Tombol Buat MP4 akan tersedia setelah fitur aset diaktifkan.</small>}
+    </article>)}</div>}
+   </section>
+  <p className="editorFootnote">Draft tersimpan di Bank Short dan dapat diedit kapan saja. Kategori Bijak otomatis diarahkan ke playlist Kata Bijak. Draft tidak dipindahkan ke Video Shorts sampai proses produksi MP4 tersedia.</p>
  </div></main>;
 }
