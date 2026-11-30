@@ -111,7 +111,7 @@ export default function BankShortPage(){
   setBusy("");
  }
  return <main className="shortsPage"><div className="shortsWrap">
-  <header className="shortsTop"><div><Link href="/" className="editorBack">← Dashboard</Link><div className="eyebrow">KUBANG KATA · CONTENT STUDIO</div><h1>Bank Short</h1><p className="sub">Tulis 7 kata bijak, lengkapi metadata, background video, dan musik latar pada setiap draft.</p></div><div className="shortsActions"><Link href="/shorts" className="shortsButton secondary">Video Shorts</Link><button className="shortsButton secondary" onClick={()=>{setLoading(true);load();}}>Muat ulang</button></div></header>
+  <header className="shortsTop"><div><Link href="/" className="editorBack">← Dashboard</Link><div className="eyebrow">KUBANG KATA · CONTENT STUDIO</div><h1>Bank Short</h1><p className="sub">Tulis 7 kata bijak, lengkapi metadata, background video, dan musik latar pada setiap draft.</p></div><div className="shortsActions"><Link href="/bank-short/batch" className="shortsButton">Produksi Massal MP4</Link><Link href="/shorts" className="shortsButton secondary">Video Shorts</Link><button className="shortsButton secondary" onClick={()=>{setLoading(true);load();}}>Muat ulang</button></div></header>
   <section className="studioPanel">
    <div className="bankTabs">{categories.map(name=><button key={name} className={category===name?"bankTab active":"bankTab"} onClick={()=>setCategory(name)}>{name}<span>{items.filter(x=>x.category===name).length}</span></button>)}</div>
    <div className="bankAddPanel">
