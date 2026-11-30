@@ -141,3 +141,31 @@
 .studioRowActions button:disabled{opacity:.45;cursor:not-allowed}
 .studioRowActions button:hover:not(:disabled),.studioRowActions a:hover{text-decoration:underline}
 @media(max-width:650px){.shortsActions{width:100%}.youtubeConnection{flex-basis:100%;max-width:none}}
+
+
+/* Bank Short category queues */
+.bankTabs{display:flex;gap:8px;padding:14px 18px;border-bottom:1px solid #ececf1;overflow-x:auto}
+.bankTab{border:1px solid #e8e7f0;background:#fff;color:#737887;border-radius:9px;padding:11px 20px;font:700 12px 'DM Sans',sans-serif;white-space:nowrap;cursor:pointer}
+.bankTab span{margin-left:9px;color:#9b9eaa;font-size:10px}
+.bankTab.active{background:#6356d9;color:#fff;border-color:#6356d9}
+.bankTab.active span{color:#e5e1ff}
+.bankAddPanel{padding:18px 20px;background:#fafaff;border-bottom:1px solid #ececf1;display:grid;gap:13px}
+.bankAddHeading{display:flex;justify-content:space-between;align-items:center}
+.bankAddHeading>div{display:grid;gap:4px}
+.bankAddHeading b{font-size:13px;color:#292d38}
+.bankAddHeading small{font-size:10px;color:#9296a3}
+.bankField{display:grid;gap:7px;color:#5b606d;font-size:11px;font-weight:700}
+.bankField textarea,.bankField input[type=file]{width:100%;border:1px solid #e4e5ec;border-radius:8px;padding:10px;background:#fff;color:#292d38;font:11px 'DM Sans',sans-serif}
+.bankField textarea{resize:vertical;line-height:1.6}
+.bankField>small{font-size:10px;color:#969ba7;font-weight:400}
+.bankFileGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bankTableTitle{display:flex;align-items:center;justify-content:space-between;padding:17px 20px 8px;color:#303441}
+.bankTableTitle b{font-size:13px}
+.bankTableTitle span{font-size:10px;color:#9296a3}
+.bankTable{min-width:880px}
+.bankTable th,.bankTable td{padding:14px 16px}
+.bankTable .bankQuote{min-width:270px;max-width:480px;white-space:pre-wrap;line-height:1.6;color:#343846}
+.bankFileName{display:block;max-width:190px;overflow-wrap:anywhere;color:#777d8b;font-size:10px;line-height:1.5}
+.bankActions{display:flex;align-items:center;gap:12px;white-space:nowrap}
+.bankMake{display:inline-block;padding:9px 12px;font-size:10px}
+@media(max-width:650px){.bankAddPanel{padding:14px}.bankFileGrid{grid-template-columns:1fr}.bankTabs{padding:12px}.bankTab{flex:1;padding:11px 10px}.bankTableTitle{padding:14px}}
