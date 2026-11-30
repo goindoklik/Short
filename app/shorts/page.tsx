@@ -115,7 +115,7 @@ export default function ShortsPage(){
    const {data:signed}=await db.storage.from("short-thumbnails").createSignedUrl(path,3600);
    setRows(old=>old.map(item=>item.id===row.id?{...item,thumbnail_url:path}:item));
    if(signed?.signedUrl)setThumbnailUrls(old=>({...old,[row.id]:signed.signedUrl}));
-  }catch(error){setError(error instanceof Error?error.message+(metadataSaved?" Metadata video sudah tersimpan.":""):"Gagal membuat thumbnail dan metadata.");}
+  }catch(error){const message=error instanceof Error?error.message:"Gagal membuat thumbnail dan metadata.";setError(metadataSaved&&!message.includes("sudah berhasil dibuat dan disimpan")?message+" Metadata video sudah tersimpan.":message);}
   setBusy("");
  }
  async function changeStage(id:string,stage:string){const db=supabase();if(!db)return;setBusy(id);const {error:e}=await db.from("shorts").update({stage,published_at:stage==="Terbit"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("id",id);if(e)setError(e.message);else setRows(old=>old.map(row=>row.id===id?{...row,stage}:row));setBusy("");}
