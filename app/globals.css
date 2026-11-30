@@ -119,3 +119,16 @@
  .studioEditLayout>.studioVideoPreview,.studioEditLayout>.studioThumbnailPreview{width:min(100%,240px);justify-self:center}
  .studioEditLayout>.studioVideoPreview video{max-height:420px}
 }
+
+
+/* Expanded editor occupies the complete table width; no empty metadata columns */
+.studioEditorRow>td{padding:12px 16px 18px!important;background:#fafafd;border-bottom:1px solid #ececf1}
+.studioEditorRow .studioEditLayout{width:100%;grid-template-columns:minmax(280px,1fr) minmax(150px,190px) minmax(150px,190px);gap:14px}
+.studioEditorRow .studioEditForm{width:100%}
+@media(max-width:900px){
+ .studioEditorRow .studioEditLayout{grid-template-columns:minmax(0,1fr) minmax(145px,180px) minmax(145px,180px)}
+}
+@media(max-width:650px){
+ .studioEditorRow>td{padding:10px!important}
+ .studioEditorRow .studioEditLayout{grid-template-columns:1fr}
+}
