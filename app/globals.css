@@ -199,3 +199,9 @@
 .bankUploadButton input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .bankUploadButton:has(input:disabled){opacity:.55;cursor:wait}
 @media(max-width:600px){.bankAssetField{align-items:flex-start;flex-direction:column}.bankUploadButton{width:100%;text-align:center}}
+
+/* Align automatic generation action beside the seventh quote slot */
+
+.bankLastSlotRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,1fr);gap:14px;align-items:end;margin-top:-5px}
+.bankAutoButton{min-height:40px;justify-self:start;min-width:180px}
+@media(max-width:700px){.bankLastSlotRow{grid-template-columns:1fr;gap:12px}.bankAutoButton{width:100%;justify-self:stretch}}
