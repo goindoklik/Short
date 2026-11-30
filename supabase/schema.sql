@@ -18,6 +18,7 @@ create table if not exists public.shorts (
  description text,
  hashtags text,
  tags text,
+ playlist text check (playlist is null or playlist in ('Kehidupan','Kata Bijak','Renungan')),
  stage text not null default 'Ide' check(stage in ('Ide','Produksi','Subtitle','Siap Upload','Terjadwal','Terbit')),
  subtitle_url text,
  thumbnail_url text,
