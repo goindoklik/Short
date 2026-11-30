@@ -35,7 +35,7 @@ export default function ShortsPage(){
  const load=useCallback(async()=>{
   const db=supabase();if(!db){setError("Konfigurasi Supabase belum tersedia.");setLoading(false);return;}
   const {data:auth}=await db.auth.getUser();if(!auth.user){setError("Silakan masuk melalui dashboard terlebih dahulu.");setLoading(false);return;}\n  const {data:sessionData}=await db.auth.getSession();\n  if(sessionData.session?.access_token){const status=await fetch("/api/youtube/status",{headers:{authorization:"Bearer "+sessionData.session.access_token}});const statusData=await status.json().catch(()=>({}));setYoutubeConnected(!!statusData.connected);setYoutubeChannel(statusData.channel_title||"");}
-  const {data,error:queryError}=await db.from("shorts").select("id,title,description,hashtags,tags,stage,video_url,thumbnail_url,notes,scheduled_at,published_at,created_at").order("created_at",{ascending:false});
+  const {data,error:queryError}=await db.from("shorts").select("id,title,description,hashtags,tags,stage,video_url,thumbnail_url,notes,scheduled_at,published_at,youtube_video_id,youtube_url,created_at").order("created_at",{ascending:false});
   if(queryError){setError(queryError.message);setLoading(false);return;}
   const list=(data||[]) as ShortRow[];setRows(list);
   const nextDrafts:Record<string,Draft>={};const nextUrls:Record<string,string>={};const nextThumbs:Record<string,string>={};const nextSchedules:Record<string,string>={};
