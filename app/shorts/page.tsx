@@ -99,6 +99,7 @@ export default function ShortsPage(){
    if(uploadError)throw uploadError;
    const {error:updateError}=await db.from("shorts").update({thumbnail_url:path,updated_at:new Date().toISOString()}).eq("id",row.id);
    if(updateError){await db.storage.from("short-thumbnails").remove([path]);throw updateError;}
+   if(row.thumbnail_url&&row.thumbnail_url!==path)await db.storage.from("short-thumbnails").remove([row.thumbnail_url]);
    const {data:signed}=await db.storage.from("short-thumbnails").createSignedUrl(path,3600);
    setRows(old=>old.map(item=>item.id===row.id?{...item,thumbnail_url:path}:item));
    if(signed?.signedUrl)setThumbnailUrls(old=>({...old,[row.id]:signed.signedUrl}));
@@ -113,7 +114,9 @@ export default function ShortsPage(){
   const {error:e}=await db.from("shorts").delete().in("id",ids);
   if(e){setError(e.message);setBusy("");return;}
   const files=targets.map(row=>row.video_url).filter(Boolean) as string[];
+  const thumbnails=targets.map(row=>row.thumbnail_url).filter(Boolean) as string[];
   if(files.length)await db.storage.from("short-videos").remove(files);
+  if(thumbnails.length)await db.storage.from("short-thumbnails").remove(thumbnails);
   setRows(old=>old.filter(row=>!ids.includes(row.id)));setSelected([]);setBusy("");
  }
  function toggle(id:string){setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
