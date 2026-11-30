@@ -1,4 +1,4 @@
-import { adminRequest, googleAccessToken, json, userFromRequest, type YoutubeEnv } from "../../_shared/youtube";
+import { adminRequest, googleAccessToken, json, supabaseUrl, userFromRequest, type YoutubeEnv } from "../../_shared/youtube";
 
 export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) {
   if(request.method!=="POST")return json({error:"Method not allowed"},405);
@@ -18,13 +18,13 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     if(!tokens.length)return json({error:"Channel YouTube belum terhubung. Klik Hubungkan YouTube terlebih dahulu."},409);
     const accessToken=await googleAccessToken(env,tokens[0].refresh_token);
     const path=String(row.video_url).split("/").map(encodeURIComponent).join("/");
-    const signedResponse=await fetch(env.SUPABASE_URL+"/storage/v1/object/sign/short-videos/"+path,{
+    const signedResponse=await fetch(supabaseUrl(env)+"/storage/v1/object/sign/short-videos/"+path,{
       method:"POST",headers:{apikey:env.SUPABASE_SERVICE_ROLE_KEY,authorization:"Bearer "+env.SUPABASE_SERVICE_ROLE_KEY,"content-type":"application/json"},
       body:JSON.stringify({expiresIn:3600}),
     });
     const signedData=await signedResponse.json() as {signedURL?:string};
     if(!signedResponse.ok||!signedData.signedURL)throw new Error("Gagal menyiapkan file video dari penyimpanan.");
-    const signedUrl=signedData.signedURL.startsWith("http")?signedData.signedURL:env.SUPABASE_URL+"/storage/v1"+signedData.signedURL;
+    const signedUrl=signedData.signedURL.startsWith("http")?signedData.signedURL:supabaseUrl(env)+"/storage/v1"+signedData.signedURL;
     const fileResponse=await fetch(signedUrl);
     if(!fileResponse.ok||!fileResponse.body)throw new Error("File MP4 gagal dibaca dari penyimpanan.");
     const title=String(row.title||"Kubang Kata").slice(0,100);
@@ -38,7 +38,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     if(!init.ok){const detail=await init.text();throw new Error("YouTube menolak permintaan upload ("+init.status+"): "+detail.slice(0,500));}
     const uploadUrl=init.headers.get("location");
     if(!uploadUrl)throw new Error("YouTube tidak memberikan alamat upload.");
-    const uploaded=await fetch(uploadUrl,{method:"PUT",headers:{"content-type":"video/mp4",...(fileResponse.headers.get("content-length")?{"content-length":fileResponse.headers.get("content-length")!}:{})},body:fileResponse.body});
+    const uploaded=await fetch(uploadUrl,{method:"PUT",headers:{"content-type":"video/mp4"},body:fileResponse.body});
     const result=await uploaded.json().catch(async()=>({error:await uploaded.text()})) as {id?:string;error?:{message?:string}|string};
     if(!uploaded.ok||!result.id)throw new Error(typeof result.error==="string"?result.error:result.error?.message||"Upload ke YouTube gagal.");
     const videoUrl="https://www.youtube.com/watch?v="+result.id;
