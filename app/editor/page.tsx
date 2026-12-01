@@ -163,7 +163,11 @@ export default function EditorPage() {
       stream = canvas.captureStream(30);
       audioDestination.stream.getAudioTracks().forEach((track) => stream?.addTrack(track));
 
+      // Prefer native MP4 recording when the browser supports it.
+      // This avoids loading FFmpeg WebAssembly for modern Chrome/Edge/Safari.
       const mimeType = [
+        "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+        "video/mp4",
         "video/webm;codecs=vp9,opus",
         "video/webm;codecs=vp8,opus",
         "video/webm"
@@ -265,50 +269,68 @@ export default function EditorPage() {
       await audioContext.close();
       audioContext = null;
 
-      setRenderStatus("Mengubah hasil rekaman menjadi MP4. Proses ini berjalan di perangkat Anda...");
-      setRenderProgress(40);
-      const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
-      if (!webmBlob.size) throw new Error("Hasil rekaman WebM kosong. Periksa izin audio/video browser lalu coba lagi.");
-      const ffmpegMessages: string[] = [];
-      const ffmpeg = createFFmpeg({
-        log: true,
-        logger: ({ type, message }: { type: string; message: string }) => {
-          if (type === "fferr" || /error|invalid|failed|not found/i.test(message)) {
-            ffmpegMessages.push(message);
-            if (ffmpegMessages.length > 12) ffmpegMessages.shift();
-          }
-        },
-        mainName: "main",
-        corePath: "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"
-      });
-      try {
-        await ffmpeg.load();
-        setRenderProgress(55);
-        ffmpeg.FS("writeFile", "recording.webm", await fetchFile(webmBlob));
-        await ffmpeg.run(
-          "-y",
-          "-i", "recording.webm",
-          "-t", String(targetDuration),
-          "-c:v", "libx264",
-          "-preset", "ultrafast",
-          "-pix_fmt", "yuv420p",
-          "-c:a", "aac",
-          "-b:a", "192k",
-          "-movflags", "+faststart",
-          "kubang-kata.mp4"
-        );
-        setRenderProgress(95);
-        let mp4Data: Uint8Array;
+      if (!webmBlob.size) throw new Error("Hasil rekaman kosong. Periksa izin audio/video browser lalu coba lagi.");
+      let mp4Blob: Blob;
+      if (mimeType.startsWith("video/mp4")) {
+        // Browser already produced MP4: keep it as-is and skip the slow conversion.
+        setRenderStatus("Rekaman MP4 selesai. Menyiapkan file unduhan...");
+        setRenderProgress(96);
+        mp4Blob = new Blob([webmBlob], { type: "video/mp4" });
+      } else {
+        setRenderStatus("Mengubah hasil rekaman menjadi MP4. Memuat mesin konversi...");
+        setRenderProgress(40);
+        const { createFFmpeg, fetchFile } = await import("@ffmpeg/ffmpeg");
+        const ffmpegMessages: string[] = [];
+        const ffmpeg = createFFmpeg({
+          log: true,
+          logger: ({ type, message }: { type: string; message: string }) => {
+            if (type === "fferr" || /error|invalid|failed|not found/i.test(message)) {
+              ffmpegMessages.push(message);
+              if (ffmpegMessages.length > 12) ffmpegMessages.shift();
+            }
+          },
+          progress: ({ ratio }: { ratio: number }) => {
+            if (Number.isFinite(ratio)) {
+              setRenderProgress(55 + Math.min(1, Math.max(0, ratio)) * 40);
+            }
+          },
+          mainName: "main",
+          corePath: "https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"
+        });
         try {
-          mp4Data = ffmpeg.FS("readFile", "kubang-kata.mp4");
-        } catch {
-          const detail = ffmpegMessages.slice(-6).join(" | ");
-          throw new Error(detail
-            ? "FFmpeg tidak menghasilkan MP4: " + detail
-            : "FFmpeg selesai tanpa menghasilkan file MP4. File rekaman sumber: " + Math.round(webmBlob.size / 1024) + " KB.");
+          setRenderStatus("Menyiapkan mesin konversi MP4...");
+          await ffmpeg.load();
+          setRenderProgress(55);
+          setRenderStatus("Mengonversi video ke MP4...");
+          ffmpeg.FS("writeFile", "recording.webm", await fetchFile(webmBlob));
+          await ffmpeg.run(
+            "-y",
+            "-i", "recording.webm",
+            "-t", String(targetDuration),
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac",
+            "-b:a", "192k",
+            "-movflags", "+faststart",
+            "kubang-kata.mp4"
+          );
+          setRenderProgress(95);
+          let mp4Data: Uint8Array;
+          try {
+            mp4Data = ffmpeg.FS("readFile", "kubang-kata.mp4");
+          } catch {
+            const detail = ffmpegMessages.slice(-6).join(" | ");
+            throw new Error(detail
+              ? "FFmpeg tidak menghasilkan MP4: " + detail
+              : "FFmpeg selesai tanpa menghasilkan file MP4. File rekaman sumber: " + Math.round(webmBlob.size / 1024) + " KB.");
+          }
+          if (!mp4Data.length) throw new Error("File MP4 hasil konversi kosong.");
+          mp4Blob = new Blob([new Uint8Array(mp4Data).buffer as ArrayBuffer], { type: "video/mp4" });
+        } finally {
+          ffmpeg.exit();
         }
-        if (!mp4Data.length) throw new Error("File MP4 hasil konversi kosong.");
-        const mp4Blob = new Blob([new Uint8Array(mp4Data).buffer as ArrayBuffer], { type: "video/mp4" });
+      }
       setDownloadUrl(URL.createObjectURL(mp4Blob));
       setRenderProgress(100);
       setRenderStatus("Selesai. Video MP4 siap diunduh.");
