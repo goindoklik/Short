@@ -40,7 +40,16 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
 
       const title=String(row.title||"Kubang Kata").slice(0,100);
       const description=[String(row.description||""),String(row.hashtags||"")].filter(Boolean).join("\n\n").slice(0,5000);
-      const tags=String(row.tags||"").split(/[，,\n]/).map(tag=>tag.trim()).filter(Boolean).slice(0,500);
+      const tags:string[]=[];
+      let tagCharacters=0;
+      for(const value of String(row.tags||"").split(/[，,\\n]/)){
+        const tag=value.trim();
+        if(!tag)continue;
+        const added=tag.length+(tags.length?1:0);
+        if(tagCharacters+added>500)break;
+        tags.push(tag);
+        tagCharacters+=added;
+      }
       const metadata={
         snippet:{title,description,tags,categoryId:"22"},
         status:{privacyStatus:"private",publishAt:new Date(String(row.scheduled_at)).toISOString(),selfDeclaredMadeForKids:false},
@@ -125,13 +134,21 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
         if(!target) {
           playlistWarning="Playlist \""+playlistName+"\" belum ditemukan di channel YouTube. Buat playlist dengan nama yang sama, lalu klik Kirim Thumbnail & Playlist untuk menambahkan video."; 
         } else {
-          const existingResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=id&playlistId="+encodeURIComponent(target.id)+"&videoId="+encodeURIComponent(videoId)+"&maxResults=1",{headers:{authorization:"Bearer "+accessToken}});
-          const existingData=await existingResponse.json() as {items?:Array<{id:string}>;error?:{message?:string}};
-          if(!existingResponse.ok) throw new Error(existingData.error?.message||"Gagal memeriksa isi playlist YouTube.");
-          if(!existingData.items?.length) {
+          let pageToken="";
+          let alreadyInPlaylist=false;
+          do {
+            const params=new URLSearchParams({part:"snippet",playlistId:target.id,maxResults:"50"});
+            if(pageToken)params.set("pageToken",pageToken);
+            const existingResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?"+params.toString(),{headers:{authorization:"Bearer "+accessToken}});
+            const existingData=await existingResponse.json() as {items?:Array<{snippet?:{resourceId?:{videoId?:string}}}>;nextPageToken?:string;error?:{message?:string}};
+            if(!existingResponse.ok)throw new Error(existingData.error?.message||"Gagal memeriksa isi playlist YouTube.");
+            alreadyInPlaylist=!!existingData.items?.some(item=>item.snippet?.resourceId?.videoId===videoId);
+            pageToken=alreadyInPlaylist?"":(existingData.nextPageToken||"");
+          } while(pageToken);
+          if(!alreadyInPlaylist) {
             const addResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=snippet",{method:"POST",headers:{authorization:"Bearer "+accessToken,"content-type":"application/json"},body:JSON.stringify({snippet:{playlistId:target.id,resourceId:{kind:"youtube#video",videoId}}})});
             const addData=await addResponse.json() as {id?:string;error?:{message?:string}};
-            if(!addResponse.ok||!addData.id) throw new Error(addData.error?.message||"YouTube gagal menambahkan video ke playlist.");
+            if(!addResponse.ok||!addData.id)throw new Error(addData.error?.message||"YouTube gagal menambahkan video ke playlist.");
           }
           playlistAdded=true;
         }
