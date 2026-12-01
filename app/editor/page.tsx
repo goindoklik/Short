@@ -28,6 +28,7 @@ export default function EditorPage() {
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [bankLoading, setBankLoading] = useState(false);
   const [bankImporting, setBankImporting] = useState(false);
+  const [importedBankItemId, setImportedBankItemId] = useState("");
   const [bankStatus, setBankStatus] = useState("");
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -95,6 +96,7 @@ export default function EditorPage() {
       if (bg.error) throw bg.error;
       if (music.error) throw music.error;
       if (!bg.data || !music.data) throw new Error("File background atau musik tidak ditemukan.");
+      setImportedBankItemId(item.id);
       setQuotes(item.quote_text || "");
       setBackgroundFile(new File([bg.data], item.background_name || item.background_path.split("/").pop() || "background.mp4", { type: bg.data.type || "video/mp4" }));
       setMusicFile(new File([music.data], item.music_name || item.music_path.split("/").pop() || "musik.mp3", { type: music.data.type || "audio/mpeg" }));
@@ -389,6 +391,30 @@ export default function EditorPage() {
         }
         setSavedShortId(row.id);
         setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, dan tag sudah tersimpan di Daftar Short.");
+        // Hapus draft asal hanya setelah baris Short berhasil dibuat.
+        // Kegagalan penghapusan tidak boleh membatalkan hasil MP4 yang sudah tersimpan.
+        if (importedBankItemId) {
+          try {
+            const { data: deletedItem, error: deleteError } = await supabase
+              .from("bank_short_items")
+              .delete()
+              .eq("id", importedBankItemId)
+              .select("id")
+              .maybeSingle();
+            if (deleteError) throw deleteError;
+            if (!deletedItem) {
+              setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tidak terhapus. Draft tetap aman di Bank Short.");
+            } else {
+              setBankItems((items) => items.filter((item) => item.id !== importedBankItemId));
+              setSaveStatus("Selesai! MP4 tersimpan di Daftar Short dan draft asal berhasil dihapus dari Bank Short.");
+            }
+          } catch (deleteError) {
+            const deleteMessage = deleteError instanceof Error ? deleteError.message : "Penghapusan draft gagal.";
+            setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tetap tersimpan di Bank Short. " + deleteMessage);
+          } finally {
+            setImportedBankItemId("");
+          }
+        }
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
@@ -443,7 +469,7 @@ export default function EditorPage() {
             <label className="wide">Daftar kata bijak
               <textarea
                 value={quotes}
-                onChange={(event) => setQuotes(event.target.value)}
+                onChange={(event) => { setImportedBankItemId(""); setQuotes(event.target.value); }}
                 placeholder={"Jangan takut berjalan pelan, takutlah jika berhenti melangkah.\nKetenangan datang saat kita berhenti membandingkan diri.\nHidup tidak harus sempurna untuk tetap bermakna."}
                 style={{ minHeight: 220, lineHeight: 1.7 }}
               />
@@ -459,7 +485,7 @@ export default function EditorPage() {
           </div>
           <div className="formGrid editorForm">
             <label className="wide">Pilih video background (MP4, WebM, atau MOV)
-              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(event) => setBackgroundFile(event.target.files?.[0] || null)} />
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={(event) => { setImportedBankItemId(""); setBackgroundFile(event.target.files?.[0] || null); }} />
             </label>
             <label>Durasi klip background (detik)
               <input type="number" min="1" max="120" value={backgroundDuration} onChange={(event) => setBackgroundDuration(Math.max(1, Number(event.target.value) || 1))} />
@@ -487,7 +513,7 @@ export default function EditorPage() {
           </div>
           <div className="formGrid editorForm">
             <label className="wide">Pilih file musik (MP3, WAV, atau M4A)
-              <input type="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac" onChange={(event) => setMusicFile(event.target.files?.[0] || null)} />
+              <input type="file" accept="audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/aac,.mp3,.wav,.m4a,.aac" onChange={(event) => { setImportedBankItemId(""); setMusicFile(event.target.files?.[0] || null); }} />
             </label>
           </div>
           <p className="editorHint">{musicFile ? `Musik dipilih: ${musicFile.name}` : "Belum ada musik dipilih."}</p>
