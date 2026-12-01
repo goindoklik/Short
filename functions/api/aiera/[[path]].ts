@@ -1,5 +1,10 @@
 interface Env {
   AI_ERA_API_KEY?: string;
+  KUBANG_USER_ID?: string;
+  SUPABASE_URL?: string;
+  NEXT_PUBLIC_SUPABASE_URL?: string;
+  SUPABASE_ANON_KEY?: string;
+  NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
 }
 
 interface PagesContext {
@@ -23,6 +28,17 @@ function json(data: unknown, status = 200): Response {
 
 export async function onRequest(context: PagesContext): Promise<Response> {
   const { request, env } = context;
+  const authorization = request.headers.get("authorization") || "";
+  const supabaseUrl = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = env.SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!authorization.startsWith("Bearer ") || !supabaseUrl || !anonKey) {
+    return json({ error: "Silakan masuk ke Kubang Short terlebih dahulu." }, 401);
+  }
+  if (!env.KUBANG_USER_ID) return json({ error: "KUBANG_USER_ID belum dikonfigurasi di Cloudflare." }, 503);
+  const verified = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, authorization } });
+  if (!verified.ok) return json({ error: "Sesi login tidak valid. Silakan masuk kembali." }, 401);
+  const verifiedUser = await verified.json() as { id?: string };
+  if (verifiedUser.id !== env.KUBANG_USER_ID) return json({ error: "Akses AI Era hanya tersedia untuk akun pemilik Kubang Short." }, 403);
   const key = env.AI_ERA_API_KEY;
 
   if (!key) {
