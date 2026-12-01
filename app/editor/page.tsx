@@ -390,62 +390,65 @@ export default function EditorPage() {
           throw insertError;
         }
         setSavedShortId(row.id);
-        // Generate the AI thumbnail only after the MP4 row is safely saved.
-        // Thumbnail failure must never undo or hide the successfully saved MP4.
-        let thumbnailStatus = "";
-        try {
-          setSaveStatus("MP4 tersimpan. Sedang membuat Thumbnail AI...");
-          const thumbnailResponse = await fetch("/api/thumbnail", {
-            method: "POST",
-            headers: {
-              "content-type": "application/json",
-              authorization: "Bearer " + accessToken
-            },
-            body: JSON.stringify({ text: quoteLines.join("\n").slice(0, 5000), title: metadata.title || quoteLines[0] || "Kubang Kata" })
-          });
-          const thumbnailResult = await thumbnailResponse.json();
-          if (!thumbnailResponse.ok || !thumbnailResult.image) {
-            throw new Error(thumbnailResult.error || "AI tidak mengembalikan gambar thumbnail.");
-          }
-          const binary = atob(thumbnailResult.image);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          const imageBlob = new Blob([bytes], { type: "image/png" });
-          const imageUrl = URL.createObjectURL(imageBlob);
+        // Thumbnail AI berjalan di latar belakang agar tidak menahan tombol/render MP4.
+        setSaveStatus("MP4 tersimpan di Daftar Short. Thumbnail AI sedang dibuat di latar belakang...");
+        void (async () => {
+          let thumbnailMessage = "";
           try {
-            const image = new Image();
-            image.src = imageUrl;
-            await image.decode();
-            const canvas = document.createElement("canvas");
-            canvas.width = 1080;
-            canvas.height = 1920;
-            const context = canvas.getContext("2d");
-            if (!context) throw new Error("Canvas thumbnail tidak tersedia.");
-            const scale = Math.max(canvas.width / image.width, canvas.height / image.height);
-            const width = image.width * scale;
-            const height = image.height * scale;
-            context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
-            const thumbnailBlob = await new Promise<Blob>((resolve, reject) => {
-              canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Gagal menyiapkan file thumbnail.")), "image/png");
+            const thumbnailResponse = await fetch("/api/thumbnail", {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                authorization: "Bearer " + accessToken
+              },
+              body: JSON.stringify({ text: quoteLines.join("\\n").slice(0, 5000), title: metadata.title || quoteLines[0] || "Kubang Kata" })
             });
-            const thumbnailPath = userId + "/" + row.id + "-" + Date.now() + ".png";
-            const { error: thumbnailUploadError } = await supabase.storage.from("short-thumbnails").upload(thumbnailPath, thumbnailBlob, {
-              contentType: "image/png", cacheControl: "3600", upsert: false
-            });
-            if (thumbnailUploadError) throw thumbnailUploadError;
-            const { error: thumbnailUpdateError } = await supabase.from("shorts").update({ thumbnail_url: thumbnailPath, updated_at: new Date().toISOString() }).eq("id", row.id);
-            if (thumbnailUpdateError) {
-              await supabase.storage.from("short-thumbnails").remove([thumbnailPath]);
-              throw thumbnailUpdateError;
+            const thumbnailResult = await thumbnailResponse.json();
+            if (!thumbnailResponse.ok || !thumbnailResult.image) {
+              throw new Error(thumbnailResult.error || "AI tidak mengembalikan gambar thumbnail.");
             }
-          } finally {
-            URL.revokeObjectURL(imageUrl);
+            const binary = atob(thumbnailResult.image);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            const imageBlob = new Blob([bytes], { type: "image/png" });
+            const imageUrl = URL.createObjectURL(imageBlob);
+            try {
+              const image = new Image();
+              image.src = imageUrl;
+              await image.decode();
+              const canvas = document.createElement("canvas");
+              canvas.width = 1080;
+              canvas.height = 1920;
+              const context = canvas.getContext("2d");
+              if (!context) throw new Error("Canvas thumbnail tidak tersedia.");
+              const scale = Math.max(canvas.width / image.width, canvas.height / image.height);
+              const width = image.width * scale;
+              const height = image.height * scale;
+              context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+              const thumbnailBlob = await new Promise<Blob>((resolve, reject) => {
+                canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Gagal menyiapkan file thumbnail.")), "image/png");
+              });
+              const thumbnailPath = userId + "/" + row.id + "-" + Date.now() + ".png";
+              const { error: thumbnailUploadError } = await supabase.storage.from("short-thumbnails").upload(thumbnailPath, thumbnailBlob, {
+                contentType: "image/png", cacheControl: "3600", upsert: false
+              });
+              if (thumbnailUploadError) throw thumbnailUploadError;
+              const { error: thumbnailUpdateError } = await supabase.from("shorts").update({ thumbnail_url: thumbnailPath, updated_at: new Date().toISOString() }).eq("id", row.id);
+              if (thumbnailUpdateError) {
+                await supabase.storage.from("short-thumbnails").remove([thumbnailPath]);
+                throw thumbnailUpdateError;
+              }
+            } finally {
+              URL.revokeObjectURL(imageUrl);
+            }
+            thumbnailMessage = " Thumbnail AI berhasil dibuat.";
+          } catch (thumbnailError) {
+            const detail = thumbnailError instanceof Error ? thumbnailError.message : "Thumbnail AI gagal dibuat.";
+            thumbnailMessage = " Thumbnail belum berhasil dibuat: " + detail + ". MP4 tetap aman tersimpan.";
           }
-        } catch (thumbnailError) {
-          const detail = thumbnailError instanceof Error ? thumbnailError.message : "Thumbnail AI gagal dibuat.";
-          thumbnailStatus = " Thumbnail belum berhasil dibuat: " + detail + ". MP4 tetap aman tersimpan.";
-        }
-        setSaveStatus("Selesai! MP4 dan detail video sudah tersimpan di Daftar Short." + (thumbnailStatus ? thumbnailStatus : " Thumbnail AI berhasil dibuat."));
+          setSaveStatus((current) => current + thumbnailMessage);
+        })();
+        setSaveStatus("Selesai! MP4 dan detail video sudah tersimpan di Daftar Short. Thumbnail AI diproses di latar belakang.");
         // Hapus draft asal hanya setelah baris Short berhasil dibuat.
         // Kegagalan penghapusan tidak boleh membatalkan hasil MP4 yang sudah tersimpan.
         if (importedBankItemId) {
@@ -458,14 +461,14 @@ export default function EditorPage() {
               .maybeSingle();
             if (deleteError) throw deleteError;
             if (!deletedItem) {
-              setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tidak terhapus. Draft tetap aman di Bank Short." + thumbnailStatus);
+              setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tidak terhapus. Draft tetap aman di Bank Short.");
             } else {
               setBankItems((items) => items.filter((item) => item.id !== importedBankItemId));
-              setSaveStatus("Selesai! MP4 tersimpan di Daftar Short dan draft asal berhasil dihapus dari Bank Short." + thumbnailStatus);
+              setSaveStatus("Selesai! MP4 tersimpan di Daftar Short dan draft asal berhasil dihapus dari Bank Short.");
             }
           } catch (deleteError) {
             const deleteMessage = deleteError instanceof Error ? deleteError.message : "Penghapusan draft gagal.";
-            setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tetap tersimpan di Bank Short. " + deleteMessage + thumbnailStatus);
+            setSaveStatus("Video berhasil tersimpan di Daftar Short, tetapi draft asal tetap tersimpan di Bank Short. " + deleteMessage);
           } finally {
             setImportedBankItemId("");
           }
