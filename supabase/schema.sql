@@ -75,7 +75,7 @@ alter table public.channels enable row level security;
 alter table public.shorts enable row level security;
 alter table public.youtube_oauth_tokens enable row level security;
 revoke all on public.youtube_oauth_tokens from anon, authenticated;
-grant select,insert,update,delete on public.youtube_oauth_tokens to service_role;\nalter table public.youtube_oauth_tokens enable row level security;\nrevoke all on public.youtube_oauth_tokens from anon, authenticated;\ngrant select,insert,update,delete on public.youtube_oauth_tokens to service_role;
+grant select,insert,update,delete on public.youtube_oauth_tokens to service_role;
 alter table public.assets enable row level security;
 alter table public.production_tasks enable row level security;
 
