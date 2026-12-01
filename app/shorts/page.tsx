@@ -81,7 +81,7 @@ export default function ShortsPage(){
   if(!audioUrl){setError("MP3 asli tidak ditemukan pada Short ini. MP3 harus disimpan saat produksi melalui Editor/Bank Short.");return;}
   if(typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream){setError("Browser belum mendukung render video. Gunakan Chrome atau Edge terbaru.");return;}
   setBusy("render-"+row.id);setError("Menyiapkan render teks, MP3 asli, dan background looping. MP4 asli tetap aman.");
-  let mediaStream:MediaStream|null=null;let sourceVideoStream:MediaStream|null=null;let watchdog:number|null=null;let video:HTMLVideoElement|null=null;let audio:HTMLAudioElement|null=null;let audioContext:AudioContext|null=null;
+  let mediaStream:MediaStream|null=null;let watchdog:number|null=null;let video:HTMLVideoElement|null=null;let audio:HTMLAudioElement|null=null;let audioContext:AudioContext|null=null;let raf=0;
   try{
    const {data:auth}=await db.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Silakan masuk kembali.");
    video=document.createElement("video");video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.muted=true;video.loop=true;video.src=sourceUrl;
@@ -99,10 +99,6 @@ export default function ShortsPage(){
    const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1920;
    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas tidak tersedia.");
    const canvasStream=canvas.captureStream(30);
-   const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
-   if(!capture)throw new Error("Browser tidak mendukung pengambilan frame background.");
-   sourceVideoStream=capture.call(video);
-   if(!sourceVideoStream.getVideoTracks().length)throw new Error("Track video background tidak ditemukan.");
    mediaStream=canvasStream;
    audioContext=new AudioContext();
    const audioSource=audioContext.createMediaElementSource(audio);
@@ -139,14 +135,14 @@ export default function ShortsPage(){
    await audioContext.resume();
    recorder.start(1000);
    await Promise.all([video.play(),audio.play()]);
-   let startedAt=performance.now();let raf=0;
-   const stopRecording=()=>{if(recorder.state==="recording")recorder.stop();};
+   let startedAt=performance.now();
+   const stopRecording=()=>{if(raf)cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();};
    audio.onended=stopRecording;
    const frame=(now:number)=>{if(!video)return;paint();const elapsed=(now-startedAt)/1000;if(elapsed<duration)raf=requestAnimationFrame(frame);else{cancelAnimationFrame(raf);stopRecording();}};
    raf=requestAnimationFrame(frame);
    watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);stopRecording();},(duration+5)*1000);
    const recorded=await stopped;if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
-   video.pause();audio.pause();sourceVideoStream.getTracks().forEach(t=>t.stop());canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
+   video.pause();audio.pause();canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
    if(audioContext&&audioContext.state!=="closed"){await audioContext.close();audioContext=null;}
    if(!recorded.size)throw new Error("Hasil render kosong.");
    let mp4:Blob;
@@ -175,7 +171,7 @@ export default function ShortsPage(){
    if(signed?.signedUrl)setUrls(old=>({...old,[row.id]:signed.signedUrl}));
    setError("Berhasil! Kata bijak tampil di video, MP3 asli menjadi audio utama, dan background di-loop sampai durasi musik selesai.");
   }catch(err){setError("Render teks gagal: "+(err instanceof Error?err.message:"Terjadi kesalahan.")+" MP4 asli tetap dipertahankan.");}
-  finally{if(watchdog!==null)clearTimeout(watchdog);if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());if(sourceVideoStream)sourceVideoStream.getTracks().forEach(t=>t.stop());if(audioContext&&audioContext.state!=="closed")await audioContext.close();if(video){video.pause();video.removeAttribute("src");video.load();}if(audio){audio.pause();audio.removeAttribute("src");audio.load();}setBusy("");}
+  finally{if(watchdog!==null)clearTimeout(watchdog);if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());if(audioContext&&audioContext.state!=="closed")await audioContext.close();if(video){video.pause();video.removeAttribute("src");video.load();}if(audio){audio.pause();audio.removeAttribute("src");audio.load();}setBusy("");}
  }
  async function saveSchedule(id:string){
   const db=supabase();if(!db)return;const value=scheduleDrafts[id]||"";const row=rows.find(item=>item.id===id);if(!row)return;
