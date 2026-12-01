@@ -42,7 +42,7 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
       const description=[String(row.description||""),String(row.hashtags||"")].filter(Boolean).join("\n\n").slice(0,5000);
       const tags:string[]=[];
       let tagCharacters=0;
-      for(const value of String(row.tags||"").split(/[，,\\n]/)){
+      for(const value of String(row.tags||"").split(/[，,\n]/)){
         const tag=value.trim();
         if(!tag)continue;
         const added=tag.length+(tags.length?1:0);
