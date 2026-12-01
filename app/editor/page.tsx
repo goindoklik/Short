@@ -368,6 +368,49 @@ export default function EditorPage() {
           throw insertError;
         }
         setSavedShortId(row.id);
+        let thumbnailWarning = "";
+        try {
+          setSaveStatus("Video tersimpan. Membuat thumbnail AI otomatis...");
+          const thumbnailResponse = await fetch("/api/thumbnail", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: "Bearer " + accessToken },
+            body: JSON.stringify({ text: quoteLines.join("\n"), title: metadata.title || quoteLines[0] || "Kubang Kata" })
+          });
+          const thumbnailResult = await thumbnailResponse.json();
+          if (!thumbnailResponse.ok || !thumbnailResult.image) throw new Error(thumbnailResult.error || "AI tidak mengembalikan gambar thumbnail.");
+          const binary = atob(thumbnailResult.image);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const imageBlob = new Blob([bytes], { type: "image/png" });
+          const imageUrl = URL.createObjectURL(imageBlob);
+          try {
+            const image = new Image();
+            image.src = imageUrl;
+            await image.decode();
+            const canvas = document.createElement("canvas");
+            canvas.width = 1080;
+            canvas.height = 1920;
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("Canvas tidak tersedia untuk menyiapkan thumbnail.");
+            const scale = Math.max(canvas.width / image.width, canvas.height / image.height);
+            const width = image.width * scale;
+            const height = image.height * scale;
+            context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+            const thumbnailBlob = await new Promise<Blob>((resolve, reject) => {
+              canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("Gagal menyiapkan file thumbnail.")), "image/png");
+            });
+            const thumbnailPath = userId + "/" + row.id + "-" + Date.now() + ".png";
+            const { error: thumbnailUploadError } = await supabase.storage.from("short-thumbnails").upload(thumbnailPath, thumbnailBlob, { contentType: "image/png", cacheControl: "3600", upsert: false });
+            if (thumbnailUploadError) throw thumbnailUploadError;
+            const { error: thumbnailUpdateError } = await supabase.from("shorts").update({ thumbnail_url: thumbnailPath, updated_at: new Date().toISOString() }).eq("id", row.id);
+            if (thumbnailUpdateError) {
+              await supabase.storage.from("short-thumbnails").remove([thumbnailPath]);
+              throw thumbnailUpdateError;
+            }
+          } finally { URL.revokeObjectURL(imageUrl); }
+        } catch (thumbnailError) {
+          thumbnailWarning = " Thumbnail AI belum berhasil dibuat: " + (thumbnailError instanceof Error ? thumbnailError.message : "Terjadi kesalahan.");
+        }
         let bankCleanupMessage = "";
         if (selectedBankItem) {
           const { error: bankDeleteError } = await supabase.from("bank_short_items")
@@ -385,7 +428,7 @@ export default function EditorPage() {
             setSelectedBankItem(null);
           }
         }
-        setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, dan tag sudah tersimpan di Daftar Short." + bankCleanupMessage);
+        setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, tag" + (thumbnailWarning ? " sudah tersimpan di Daftar Short." : ", dan thumbnail AI sudah tersimpan di Daftar Short.") + thumbnailWarning + bankCleanupMessage);
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
