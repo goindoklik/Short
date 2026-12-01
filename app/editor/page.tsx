@@ -441,6 +441,28 @@ export default function EditorPage() {
             if (thumbnailUpdateError) { await supabase.storage.from("short-thumbnails").remove([thumbnailPath]); thumbnailWarning = "Thumbnail gagal ditautkan: " + thumbnailUpdateError.message; }
           }
         }
+        let backgroundAssetWarning = "";
+        if (backgroundFile) {
+          const safeBackgroundName = backgroundFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const backgroundPath = `${userId}/${row.id}-${crypto.randomUUID()}-${safeBackgroundName}`;
+          const { error: backgroundUploadError } = await supabase.storage.from("bank-short-assets").upload(backgroundPath, backgroundFile, {
+            contentType: backgroundFile.type || "video/mp4",
+            cacheControl: "3600",
+            upsert: false
+          });
+          if (backgroundUploadError) {
+            backgroundAssetWarning = "Background video gagal disimpan: " + backgroundUploadError.message;
+          } else {
+            const { error: backgroundRecordError } = await supabase.from("assets").insert({
+              user_id: userId, short_id: row.id, asset_type: "background_video",
+              name: backgroundFile.name, file_url: backgroundPath
+            });
+            if (backgroundRecordError) {
+              await supabase.storage.from("bank-short-assets").remove([backgroundPath]);
+              backgroundAssetWarning = "Background video gagal ditautkan: " + backgroundRecordError.message;
+            }
+          }
+        }
         let audioAssetWarning = "";
         if (musicFile) {
           const safeMusicName = musicFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -466,7 +488,7 @@ export default function EditorPage() {
             }
           }
         }
-        setSaveStatus([thumbnailWarning, audioAssetWarning].filter(Boolean).join(" ") || "Selesai! MP4, detail, dan MP3 asli tersimpan di Short baru.");
+        setSaveStatus([thumbnailWarning, backgroundAssetWarning, audioAssetWarning].filter(Boolean).join(" ") || "Selesai! MP4, detail, background video, dan musik latar tersimpan di Short baru.");
         // Hapus draft asal hanya setelah baris Short berhasil dibuat.
         // Kegagalan penghapusan tidak boleh membatalkan hasil MP4 yang sudah tersimpan.
         if (importedBankItemId) {
