@@ -4,6 +4,7 @@ type Env = {
   NEXT_PUBLIC_SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   NEXT_PUBLIC_SUPABASE_ANON_KEY?: string;
+  KUBANG_USER_ID?: string;
 };
 type Category = "Kehidupan" | "Renungan" | "Bijak";
 const json = (data: unknown, status = 200) =>
@@ -22,6 +23,8 @@ export async function onRequest({ request, env }: { request: Request; env: Env }
   if (!supabaseUrl || !anonKey) return json({ error: "Konfigurasi Supabase untuk verifikasi login belum lengkap." }, 503);
   const verified = await fetch(supabaseUrl + "/auth/v1/user", { headers: { apikey: anonKey, authorization } });
   if (!verified.ok) return json({ error: "Sesi login tidak valid. Keluar lalu masuk kembali." }, 401);
+  const verifiedUser = await verified.json() as { id?: string };
+  if (!env.KUBANG_USER_ID || verifiedUser.id !== env.KUBANG_USER_ID) return json({ error: "Akses pembuatan metadata hanya tersedia untuk akun pemilik Kubang Short." }, 403);
 
   let input: { text?: string; title?: string; category?: Category };
   try { input = await request.json() as { text?: string; title?: string; category?: Category }; }
