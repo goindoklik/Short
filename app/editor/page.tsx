@@ -24,6 +24,7 @@ export default function EditorPage() {
   const [downloadUrl, setDownloadUrl] = useState("");
   const [savedShortId, setSavedShortId] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+  const [playlist, setPlaylist] = useState("Kehidupan");
   const [bankItems, setBankItems] = useState<Array<{id:string;category:string;quote_text:string;background_path:string|null;music_path:string|null;title:string|null;background_name:string|null;music_name:string|null}>>([]);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [bankLoading, setBankLoading] = useState(false);
@@ -97,6 +98,7 @@ export default function EditorPage() {
       if (music.error) throw music.error;
       if (!bg.data || !music.data) throw new Error("File background atau musik tidak ditemukan.");
       setImportedBankItemId(item.id);
+      setPlaylist(["Kehidupan", "Renungan", "Kata Bijak"].includes(item.category) ? item.category : "Kehidupan");
       setQuotes(item.quote_text || "");
       setBackgroundFile(new File([bg.data], item.background_name || item.background_path.split("/").pop() || "background.mp4", { type: bg.data.type || "video/mp4" }));
       setMusicFile(new File([music.data], item.music_name || item.music_path.split("/").pop() || "musik.mp3", { type: music.data.type || "audio/mpeg" }));
@@ -397,7 +399,7 @@ export default function EditorPage() {
           notes: quoteLines.join("\n"),
           hashtags: metadata.hashtags,
           tags: metadata.tags,
-          playlist: "Kehidupan"
+          playlist
         }).select("id").single();
         if (insertError) {
           await supabase.storage.from("short-videos").remove([filePath]);
