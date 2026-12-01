@@ -22,6 +22,7 @@ create table if not exists public.shorts (
  stage text not null default 'Ide' check(stage in ('Ide','Produksi','Subtitle','Siap Upload','Terjadwal','Terbit')),
  subtitle_url text,
  thumbnail_url text,
+ editor_source text not null default 'legacy' check (editor_source in ('legacy','editor')),
  video_url text,
  scheduled_at timestamptz,
  published_at timestamptz,
@@ -66,6 +67,7 @@ create unique index if not exists channels_one_per_user_idx on public.channels(u
 create index if not exists shorts_user_id_idx on public.shorts(user_id);
 create index if not exists shorts_channel_id_idx on public.shorts(channel_id);
 create index if not exists shorts_stage_idx on public.shorts(stage);
+create index if not exists shorts_editor_source_created_idx on public.shorts(editor_source, created_at desc);
 create index if not exists assets_user_id_idx on public.assets(user_id);
 create index if not exists assets_short_id_idx on public.assets(short_id);
 create index if not exists production_tasks_user_id_idx on public.production_tasks(user_id);
