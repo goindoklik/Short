@@ -88,7 +88,7 @@ export default function ShortsPage(){
    const audioTracks=originalStream.getAudioTracks();
    if(!audioTracks.length)throw new Error("Audio pada MP4 sumber tidak ditemukan. File asli tidak diubah.");
    mediaStream=canvasStream;audioTracks.forEach(track=>mediaStream!.addTrack(track));
-   const mimeType=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+   const mimeType=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
    if(!mimeType)throw new Error("Format rekaman tidak didukung browser.");
    const recorder=new MediaRecorder(mediaStream,{mimeType,videoBitsPerSecond:5000000});
    const chunks:BlobPart[]=[];
@@ -105,8 +105,12 @@ export default function ShortsPage(){
     const lineHeight=108,startY=960-((wrapped.length-1)*lineHeight)/2;wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight));ctx.restore();
     ctx.save();ctx.font="600 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.8)";ctx.textAlign="center";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
    };
-   await video.play();recorder.start(1000);
-   let raf=0;const frame=()=>{if(!video)return;paint();if(video.ended||video.currentTime>=duration-.05){cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}else raf=requestAnimationFrame(frame);};
+   video.currentTime=0;
+   await video.play();
+   paint();
+   recorder.start(1000);
+   const startedAt=performance.now();
+   let raf=0;const frame=()=>{if(!video)return;paint();const elapsed=(performance.now()-startedAt)/1000;if(elapsed>=duration){cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}else raf=requestAnimationFrame(frame);};
    raf=requestAnimationFrame(frame);
    watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();},(duration+8)*1000);
    const recorded=await stopped;if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
@@ -120,7 +124,14 @@ export default function ShortsPage(){
     const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
     try{await ffmpeg.load();ffmpeg.FS("writeFile","source.webm",await fetchFile(recorded));await ffmpeg.run("-y","-i","source.webm","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","render-text.mp4");const data=ffmpeg.FS("readFile","render-text.mp4");if(!data.length)throw new Error("Konversi tidak menghasilkan MP4.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});}finally{ffmpeg.exit();}
    }
-   const newPath=auth.user.id+"/"+row.id+"-text-"+crypto.randomUUID()+".mp4";
+   const validationUrl=URL.createObjectURL(mp4);
+    try{
+     const check=document.createElement("video");check.preload="metadata";check.src=validationUrl;
+     await new Promise<void>((resolve,reject)=>{check.onloadedmetadata=()=>resolve();check.onerror=()=>reject(new Error("MP4 hasil render tidak dapat dibaca."));});
+     if(check.videoWidth<=0||!Number.isFinite(check.duration)||check.duration<Math.max(1,duration*.8))throw new Error("Hasil render tidak lengkap: durasi/video tidak sesuai sumber. MP4 asli tidak diganti.");
+     check.removeAttribute("src");check.load();
+    }finally{URL.revokeObjectURL(validationUrl);}
+    const newPath=auth.user.id+"/"+row.id+"-text-"+crypto.randomUUID()+".mp4";
    const {error:uploadError}=await db.storage.from("short-videos").upload(newPath,mp4,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
    if(uploadError)throw uploadError;
    const {error:updateError}=await db.from("shorts").update({video_url:newPath,notes:quote,updated_at:new Date().toISOString()}).eq("id",row.id);
