@@ -62,6 +62,77 @@ export default function ShortsPage(){
   if(saveError)setError(saveError.message);else{setRows(old=>old.map(row=>row.id===id?{...row,...item,notes:item.quote||null}:row));setEditing(null);}
   setBusy("");
  }
+
+ async function renderQuoteOnly(row:ShortRow){
+  const db=supabase();if(!db)return;
+  const quote=(drafts[row.id]?.quote||"").trim();
+  const sourceUrl=urls[row.id];
+  if(!quote){setError("Isi Teks Kata Bijak terlebih dahulu, lalu simpan detail.");return;}
+  if(!sourceUrl||!row.video_url){setError("File MP4 sumber tidak tersedia. Muat ulang daftar Short lalu coba lagi.");return;}
+  if(typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream){setError("Browser belum mendukung render video. Gunakan Chrome atau Edge terbaru.");return;}
+  setBusy("render-"+row.id);setError("Menyiapkan render teks. MP4 asli tetap aman.");
+  let mediaStream:MediaStream|null=null;let watchdog:number|null=null;let video:HTMLVideoElement|null=null;
+  try{
+   const {data:auth}=await db.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Silakan masuk kembali.");
+   video=document.createElement("video");video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.src=sourceUrl;
+   await new Promise<void>((resolve,reject)=>{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("MP4 sumber tidak dapat dibaca browser."));});
+   if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error("Durasi MP4 sumber tidak valid.");
+   await new Promise<void>((resolve,reject)=>{if(video!.readyState>=2)resolve();else{video!.oncanplay=()=>resolve();video!.onerror=()=>reject(new Error("MP4 gagal dimuat."));}});
+   const duration=video.duration;
+   const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1920;
+   const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas tidak tersedia.");
+   const canvasStream=canvas.captureStream(30);
+   const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
+   if(!capture)throw new Error("Browser tidak mendukung pengambilan audio dari MP4 sumber.");
+   const originalStream=capture.call(video);
+   const audioTracks=originalStream.getAudioTracks();
+   if(!audioTracks.length)throw new Error("Audio pada MP4 sumber tidak ditemukan. File asli tidak diubah.");
+   mediaStream=canvasStream;audioTracks.forEach(track=>mediaStream!.addTrack(track));
+   const mimeType=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+   if(!mimeType)throw new Error("Format rekaman tidak didukung browser.");
+   const recorder=new MediaRecorder(mediaStream,{mimeType,videoBitsPerSecond:5000000});
+   const chunks:BlobPart[]=[];
+   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+   const stopped=new Promise<Blob>((resolve,reject)=>{recorder.onerror=()=>reject(new Error("Perekaman ulang gagal."));recorder.onstop=()=>resolve(new Blob(chunks,{type:mimeType}));});
+   const lines=quote.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+   const paint=()=>{
+    const vw=video!.videoWidth||1080,vh=video!.videoHeight||1920,scale=Math.max(1080/vw,1920/vh),w=vw*scale,h=vh*scale;
+    ctx.fillStyle="#000";ctx.fillRect(0,0,1080,1920);ctx.drawImage(video!, (1080-w)/2,(1920-h)/2,w,h);
+    const shade=ctx.createLinearGradient(0,0,0,1920);shade.addColorStop(0,"rgba(0,0,0,.18)");shade.addColorStop(.35,"rgba(0,0,0,.38)");shade.addColorStop(.65,"rgba(0,0,0,.38)");shade.addColorStop(1,"rgba(0,0,0,.55)");ctx.fillStyle=shade;ctx.fillRect(0,0,1080,1920);
+    ctx.save();ctx.font="600 68px Arial,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="rgba(0,0,0,.8)";ctx.shadowBlur=22;ctx.shadowOffsetY=5;
+    const wrapped:string[]=[];for(const paragraph of lines){let line="";for(const word of paragraph.split(/\\s+/)){const next=line?line+" "+word:word;if(ctx.measureText(next).width>850&&line){wrapped.push(line);line=word;}else line=next;}if(line)wrapped.push(line);}
+    const lineHeight=92,startY=960-((wrapped.length-1)*lineHeight)/2;wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight,850));ctx.restore();
+    ctx.save();ctx.font="600 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.8)";ctx.textAlign="center";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
+   };
+   await video.play();recorder.start(1000);
+   let raf=0;const frame=()=>{if(!video)return;paint();if(video.ended||video.currentTime>=duration-.05){cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}else raf=requestAnimationFrame(frame);};
+   raf=requestAnimationFrame(frame);
+   watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();},(duration+8)*1000);
+   const recorded=await stopped;if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
+   video.pause();originalStream.getTracks().forEach(t=>t.stop());canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
+   if(!recorded.size)throw new Error("Hasil render kosong.");
+   let mp4:Blob;
+   if(mimeType.startsWith("video/mp4"))mp4=new Blob([recorded],{type:"video/mp4"});
+   else{
+    setError("Teks selesai direkam. Mengonversi ke MP4...");
+    const {createFFmpeg,fetchFile}=await import("@ffmpeg/ffmpeg");
+    const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
+    try{await ffmpeg.load();ffmpeg.FS("writeFile","source.webm",await fetchFile(recorded));await ffmpeg.run("-y","-i","source.webm","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","render-text.mp4");const data=ffmpeg.FS("readFile","render-text.mp4");if(!data.length)throw new Error("Konversi tidak menghasilkan MP4.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});}finally{ffmpeg.exit();}
+   }
+   const newPath=auth.user.id+"/"+row.id+"-text-"+crypto.randomUUID()+".mp4";
+   const {error:uploadError}=await db.storage.from("short-videos").upload(newPath,mp4,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
+   if(uploadError)throw uploadError;
+   const {error:updateError}=await db.from("shorts").update({video_url:newPath,notes:quote,updated_at:new Date().toISOString()}).eq("id",row.id);
+   if(updateError){await db.storage.from("short-videos").remove([newPath]);throw updateError;}
+   if(row.video_url)await db.storage.from("short-videos").remove([row.video_url]);
+   const {data:signed}=await db.storage.from("short-videos").createSignedUrl(newPath,3600);
+   setRows(old=>old.map(item=>item.id===row.id?{...item,video_url:newPath,notes:quote}:item));
+   if(signed?.signedUrl)setUrls(old=>({...old,[row.id]:signed.signedUrl}));
+   setError("Berhasil! Teks kata bijak sudah dirender ke MP4. File lama diganti setelah MP4 baru tersimpan.");
+  }catch(err){setError("Render teks gagal: "+(err instanceof Error?err.message:"Terjadi kesalahan.")+" MP4 asli tetap dipertahankan.");}
+  finally{if(watchdog!==null)clearTimeout(watchdog);if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());if(video){video.pause();video.removeAttribute("src");video.load();}setBusy("");}
+ }
+
  async function saveSchedule(id:string){
   const db=supabase();if(!db)return;const value=scheduleDrafts[id]||"";const row=rows.find(item=>item.id===id);if(!row)return;
   const scheduledAt=value?new Date(value).toISOString():null;
@@ -141,7 +212,7 @@ export default function ShortsPage(){
     <td><select className="studioStatus" value={row.stage} disabled={busy===row.id} onChange={e=>changeStage(row.id,e.target.value)}>{["Ide","Produksi","Subtitle","Siap Upload","Terjadwal","Terbit"].map(stage=><option key={stage}>{stage}</option>)}</select></td>
     <td><span className="studioDate">{row.scheduled_at?date(row.scheduled_at):date(row.published_at||row.created_at)}</span><small className="studioDateSub">{row.published_at?"Tanggal terbit":row.scheduled_at?dateTime(row.scheduled_at):"Dibuat"}</small></td>
     <td><button className="studioDelete" title="Hapus Short" onClick={()=>remove([row.id])}>⋮</button></td>
-   </tr>{editing===row.id&&<tr className="studioEditorRow"><td colSpan={5}><div className="studioEditLayout"><div className="studioEditForm"><div className="studioEditFields"><label>Judul<input value={drafts[row.id]?.title||""} onChange={e=>change(row.id,"title",e.target.value)}/></label><label>Deskripsi<textarea value={drafts[row.id]?.description||""} onChange={e=>change(row.id,"description",e.target.value)}/></label><label>Teks Kata Bijak<textarea value={drafts[row.id]?.quote||""} onChange={e=>change(row.id,"quote",e.target.value)} placeholder="Masukkan teks kata bijak untuk Short ini…"/></label><label>Hashtag<input value={drafts[row.id]?.hashtags||""} onChange={e=>change(row.id,"hashtags",e.target.value)} placeholder="#shorts #katabijak"/></label><label>Tag<input value={drafts[row.id]?.tags||""} onChange={e=>change(row.id,"tags",e.target.value)} placeholder="kata bijak, motivasi, kehidupan"/></label><label>Playlist<select value={drafts[row.id]?.playlist||"Kehidupan"} onChange={e=>change(row.id,"playlist",e.target.value)}><option value="Kehidupan">Kehidupan</option><option value="Kata Bijak">Kata Bijak</option><option value="Renungan">Renungan</option></select></label></div><div className="thumbnailTools"><div><b>Thumbnail AI</b><small>{thumbnailUrls[row.id]?"Thumbnail sudah dibuat. Anda bisa membuat thumbnail baru kapan saja.":"Buat thumbnail baru tanpa mengubah detail publikasi."}</small></div><button className="shortsButton secondary" disabled={busy==="thumb-"+row.id} onClick={()=>generateThumbnail(row)}>{busy==="thumb-"+row.id?"Membuat thumbnail…":thumbnailUrls[row.id]?"✨ Buat Baru":"✨ Buat Baru"}</button></div><label>Jadwal terbit<input type="datetime-local" value={scheduleDrafts[row.id]||""} onChange={e=>setScheduleDrafts(old=>({...old,[row.id]:e.target.value}))}/></label><div className="studioEditActions"><button className="shortsButton" disabled={busy===row.id} onClick={()=>save(row.id)}>{busy===row.id?"Menyimpan…":"Simpan detail"}</button><button className="shortsButton secondary" disabled={busy===row.id} onClick={()=>saveSchedule(row.id)}>Simpan jadwal</button><button className="shortsButton secondary" onClick={()=>setEditing(null)}>Tutup</button></div></div><aside className="studioVideoPreview"><b>Preview Video</b>{urls[row.id]?<video src={urls[row.id]} controls playsInline preload="metadata"/>:<div className="studioThumbnailEmpty"><span>▶</span><small>Video belum tersedia</small></div>}</aside><aside className="studioThumbnailPreview"><b>Preview Thumbnail</b>{thumbnailUrls[row.id]?<img src={thumbnailUrls[row.id]} alt={`Preview thumbnail ${row.title}`}/>:<div className="studioThumbnailEmpty"><span>▧</span><small>Thumbnail belum tersedia</small></div>}<small>{thumbnailUrls[row.id]?"Tampilan thumbnail yang akan digunakan.":"Buat thumbnail baru untuk melihat hasilnya di sini."}</small></aside></div></td></tr>}</Fragment>)}</tbody></table></div>}
+   </tr>{editing===row.id&&<tr className="studioEditorRow"><td colSpan={5}><div className="studioEditLayout"><div className="studioEditForm"><div className="studioEditFields"><label>Judul<input value={drafts[row.id]?.title||""} onChange={e=>change(row.id,"title",e.target.value)}/></label><label>Deskripsi<textarea value={drafts[row.id]?.description||""} onChange={e=>change(row.id,"description",e.target.value)}/></label><label>Teks Kata Bijak<textarea value={drafts[row.id]?.quote||""} onChange={e=>change(row.id,"quote",e.target.value)} placeholder="Masukkan teks kata bijak untuk Short ini…"/></label><label>Hashtag<input value={drafts[row.id]?.hashtags||""} onChange={e=>change(row.id,"hashtags",e.target.value)} placeholder="#shorts #katabijak"/></label><label>Tag<input value={drafts[row.id]?.tags||""} onChange={e=>change(row.id,"tags",e.target.value)} placeholder="kata bijak, motivasi, kehidupan"/></label><label>Playlist<select value={drafts[row.id]?.playlist||"Kehidupan"} onChange={e=>change(row.id,"playlist",e.target.value)}><option value="Kehidupan">Kehidupan</option><option value="Kata Bijak">Kata Bijak</option><option value="Renungan">Renungan</option></select></label></div><div className="thumbnailTools" style={{marginTop:14}}><div><b>Render Teks ke Video</b><small>Tambahkan teks kata bijak ke MP4 yang sudah ada. Video dan audio sumber dipertahankan; proses ini terpisah dari Buat &amp; Unduh MP4.</small></div><button className="shortsButton" disabled={busy==="render-"+row.id||!urls[row.id]||!(drafts[row.id]?.quote||"").trim()} onClick={()=>renderQuoteOnly(row)}>{busy==="render-"+row.id?"Merender teks…":"Render Teks ke Video"}</button></div><div className="thumbnailTools"><div><b>Thumbnail AI</b><small>{thumbnailUrls[row.id]?"Thumbnail sudah dibuat. Anda bisa membuat thumbnail baru kapan saja.":"Buat thumbnail baru tanpa mengubah detail publikasi."}</small></div><button className="shortsButton secondary" disabled={busy==="thumb-"+row.id} onClick={()=>generateThumbnail(row)}>{busy==="thumb-"+row.id?"Membuat thumbnail…":thumbnailUrls[row.id]?"✨ Buat Baru":"✨ Buat Baru"}</button></div><label>Jadwal terbit<input type="datetime-local" value={scheduleDrafts[row.id]||""} onChange={e=>setScheduleDrafts(old=>({...old,[row.id]:e.target.value}))}/></label><div className="studioEditActions"><button className="shortsButton" disabled={busy===row.id} onClick={()=>save(row.id)}>{busy===row.id?"Menyimpan…":"Simpan detail"}</button><button className="shortsButton secondary" disabled={busy===row.id} onClick={()=>saveSchedule(row.id)}>Simpan jadwal</button><button className="shortsButton secondary" onClick={()=>setEditing(null)}>Tutup</button></div></div><aside className="studioVideoPreview"><b>Preview Video</b>{urls[row.id]?<video src={urls[row.id]} controls playsInline preload="metadata"/>:<div className="studioThumbnailEmpty"><span>▶</span><small>Video belum tersedia</small></div>}</aside><aside className="studioThumbnailPreview"><b>Preview Thumbnail</b>{thumbnailUrls[row.id]?<img src={thumbnailUrls[row.id]} alt={`Preview thumbnail ${row.title}`}/>:<div className="studioThumbnailEmpty"><span>▧</span><small>Thumbnail belum tersedia</small></div>}<small>{thumbnailUrls[row.id]?"Tampilan thumbnail yang akan digunakan.":"Buat thumbnail baru untuk melihat hasilnya di sini."}</small></aside></div></td></tr>}</Fragment>)}</tbody></table></div>}
   </section>
   {preview&&<div className="studioModal" onClick={()=>setPreview(null)}><div className="studioModalContent" onClick={e=>e.stopPropagation()}><button className="studioModalClose" onClick={()=>setPreview(null)}>×</button>{urls[preview]?<video src={urls[preview]} controls autoPlay playsInline/>:<p>File video tidak tersedia.</p>}<strong>{rows.find(row=>row.id===preview)?.title}</strong></div></div>}
   <footer>KUBANG SHORT · CONTENT STUDIO</footer>
