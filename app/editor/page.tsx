@@ -126,7 +126,7 @@ export default function EditorPage() {
       if (!response.ok) throw new Error(result.error || "AI gagal membuat Thumbnail.");
       const binary = atob(result.image); const bytes = new Uint8Array(binary.length);
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      const blob = new Blob([bytes], { type: "image/png" }); const url = URL.createObjectURL(blob);
+      const blob = new Blob([bytes.buffer as ArrayBuffer], { type: "image/png" }); const url = URL.createObjectURL(blob);
       setEditorThumbnail(blob); setEditorThumbnailUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
       setThumbnailStatus("Thumbnail berhasil dibuat. Thumbnail akan ikut disimpan bersama hasil editor.");
     } catch (error) { setThumbnailStatus(error instanceof Error ? error.message : "Gagal membuat Thumbnail."); }
