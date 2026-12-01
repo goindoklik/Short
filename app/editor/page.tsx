@@ -393,9 +393,6 @@ export default function EditorPage() {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
       }
-      } finally {
-        ffmpeg.exit();
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
       setRenderStatus("Render gagal: " + message);
