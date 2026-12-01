@@ -406,7 +406,34 @@ export default function EditorPage() {
           throw insertError;
         }
         setSavedShortId(row.id);
-        setSaveStatus("Selesai! MP4 dan detail video sudah tersimpan di Daftar Short.");
+        let audioAssetWarning = "";
+        if (musicFile) {
+          const safeMusicName = musicFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+          const audioPath = `${userId}/${row.id}-${crypto.randomUUID()}-${safeMusicName}`;
+          const { error: audioUploadError } = await supabase.storage.from("bank-short-assets").upload(audioPath, musicFile, {
+            contentType: musicFile.type || "audio/mpeg",
+            cacheControl: "3600",
+            upsert: false
+          });
+          if (audioUploadError) {
+            audioAssetWarning = "MP3 asli gagal disimpan: " + audioUploadError.message;
+          } else {
+            const { error: audioRecordError } = await supabase.from("assets").insert({
+              user_id: userId,
+              short_id: row.id,
+              asset_type: "audio",
+              name: musicFile.name,
+              file_url: audioPath
+            });
+            if (audioRecordError) {
+              await supabase.storage.from("bank-short-assets").remove([audioPath]);
+              audioAssetWarning = "MP3 asli gagal ditautkan: " + audioRecordError.message;
+            }
+          }
+        }
+        setSaveStatus(audioAssetWarning
+          ? "MP4 tersimpan di Daftar Short, tetapi audio asli belum tersimpan. " + audioAssetWarning
+          : "Selesai! MP4, detail, dan MP3 asli sudah tersimpan di Daftar Short.");
         // Hapus draft asal hanya setelah baris Short berhasil dibuat.
         // Kegagalan penghapusan tidak boleh membatalkan hasil MP4 yang sudah tersimpan.
         if (importedBankItemId) {
@@ -430,6 +457,9 @@ export default function EditorPage() {
           } finally {
             setImportedBankItemId("");
           }
+        }
+        if (audioAssetWarning) {
+          setSaveStatus("MP4 berhasil tersimpan, tetapi Render Teks ke Video belum bisa memakai MP3 asli. " + audioAssetWarning);
         }
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
