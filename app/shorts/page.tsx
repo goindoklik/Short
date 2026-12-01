@@ -130,7 +130,7 @@ export default function ShortsPage(){
     setError("Teks selesai direkam. Mengonversi ke MP4...");
     const {createFFmpeg,fetchFile}=await import("@ffmpeg/ffmpeg");
     const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
-    try{await ffmpeg.load();ffmpeg.FS("writeFile","source.webm",await fetchFile(recorded));await ffmpeg.run("-y","-i","source.webm","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","render-text.mp4");const data=ffmpeg.FS("readFile","render-text.mp4");if(!data.length)throw new Error("Konversi tidak menghasilkan MP4.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});}finally{ffmpeg.exit();}
+    try{await ffmpeg.load();ffmpeg.FS("writeFile","source.webm",await fetchFile(recorded));await ffmpeg.run("-y","-i","source.webm","-t",String(duration),"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","render-text.mp4");const data=ffmpeg.FS("readFile","render-text.mp4");if(!data.length)throw new Error("Konversi tidak menghasilkan MP4.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});}finally{ffmpeg.exit();}
    }
    const validationUrl=URL.createObjectURL(mp4);
     try{
