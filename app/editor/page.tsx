@@ -24,6 +24,10 @@ export default function EditorPage() {
   const [downloadUrl, setDownloadUrl] = useState("");
   const [savedShortId, setSavedShortId] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+  const [editorThumbnail, setEditorThumbnail] = useState<Blob | null>(null);
+  const [editorThumbnailUrl, setEditorThumbnailUrl] = useState("");
+  const [thumbnailGenerating, setThumbnailGenerating] = useState(false);
+  const [thumbnailStatus, setThumbnailStatus] = useState("");
   const [playlist, setPlaylist] = useState("Kehidupan");
   const [bankItems, setBankItems] = useState<Array<{id:string;category:string;quote_text:string;background_path:string|null;music_path:string|null;title:string|null;background_name:string|null;music_name:string|null}>>([]);
   const [bankPickerOpen, setBankPickerOpen] = useState(false);
@@ -107,6 +111,26 @@ export default function EditorPage() {
     } catch (error) {
       setBankStatus(error instanceof Error ? error.message : "Gagal mengambil draft Bank Short.");
     } finally { setBankImporting(false); }
+  }
+
+  async function createEditorThumbnail() {
+    if (!quoteLines.length) { setThumbnailStatus("Masukkan teks kata bijak terlebih dahulu."); return; }
+    setThumbnailGenerating(true); setThumbnailStatus("AI sedang membuat Thumbnail...");
+    try {
+      const supabase = supabaseClient();
+      if (!supabase) throw new Error("Koneksi Supabase belum dikonfigurasi.");
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.access_token) throw new Error("Silakan masuk kembali.");
+      const response = await fetch("/api/thumbnail", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + sessionData.session.access_token }, body: JSON.stringify({ text: quoteLines.join("\n"), title: quoteLines[0] || "Kubang Kata" }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "AI gagal membuat Thumbnail.");
+      const binary = atob(result.image); const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "image/png" }); const url = URL.createObjectURL(blob);
+      setEditorThumbnail(blob); setEditorThumbnailUrl(old => { if (old) URL.revokeObjectURL(old); return url; });
+      setThumbnailStatus("Thumbnail berhasil dibuat. Thumbnail akan ikut disimpan bersama hasil editor.");
+    } catch (error) { setThumbnailStatus(error instanceof Error ? error.message : "Gagal membuat Thumbnail."); }
+    finally { setThumbnailGenerating(false); }
   }
 
   async function exportVideo() {
@@ -399,13 +423,24 @@ export default function EditorPage() {
           notes: quoteLines.join("\n"),
           hashtags: metadata.hashtags,
           tags: metadata.tags,
-          playlist
+          playlist,
+          editor_source: "editor"
         }).select("id").single();
         if (insertError) {
           await supabase.storage.from("short-videos").remove([filePath]);
           throw insertError;
         }
         setSavedShortId(row.id);
+        let thumbnailWarning = "";
+        if (editorThumbnail) {
+          const thumbnailPath = `${userId}/${row.id}-${crypto.randomUUID()}.png`;
+          const { error: thumbnailUploadError } = await supabase.storage.from("short-thumbnails").upload(thumbnailPath, editorThumbnail, { contentType: "image/png", cacheControl: "3600", upsert: false });
+          if (thumbnailUploadError) thumbnailWarning = "Thumbnail gagal disimpan: " + thumbnailUploadError.message;
+          else {
+            const { error: thumbnailUpdateError } = await supabase.from("shorts").update({ thumbnail_url: thumbnailPath }).eq("id", row.id);
+            if (thumbnailUpdateError) { await supabase.storage.from("short-thumbnails").remove([thumbnailPath]); thumbnailWarning = "Thumbnail gagal ditautkan: " + thumbnailUpdateError.message; }
+          }
+        }
         let audioAssetWarning = "";
         if (musicFile) {
           const safeMusicName = musicFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
@@ -431,9 +466,7 @@ export default function EditorPage() {
             }
           }
         }
-        setSaveStatus(audioAssetWarning
-          ? "MP4 tersimpan di Daftar Short, tetapi audio asli belum tersimpan. " + audioAssetWarning
-          : "Selesai! MP4, detail, dan MP3 asli sudah tersimpan di Daftar Short.");
+        setSaveStatus([thumbnailWarning, audioAssetWarning].filter(Boolean).join(" ") || "Selesai! MP4, detail, dan MP3 asli tersimpan di Short baru.");
         // Hapus draft asal hanya setelah baris Short berhasil dibuat.
         // Kegagalan penghapusan tidak boleh membatalkan hasil MP4 yang sudah tersimpan.
         if (importedBankItemId) {
@@ -459,7 +492,7 @@ export default function EditorPage() {
           }
         }
         if (audioAssetWarning) {
-          setSaveStatus("MP4 berhasil tersimpan, tetapi Render Teks ke Video belum bisa memakai MP3 asli. " + audioAssetWarning);
+          setSaveStatus("MP4 tersimpan di Short baru, tetapi Render Teks ke Video belum bisa memakai MP3 asli. " + audioAssetWarning);
         }
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
@@ -554,7 +587,15 @@ export default function EditorPage() {
 
           <div className="panelHead" style={{ marginTop: 25 }}>
             <div>
-              <h2>3. Musik latar</h2>
+              <h2>3. Thumbnail</h2><p>Buat Thumbnail AI 9:16 dari kata bijak yang dimasukkan.</p>
+            </div>
+          </div>
+          <div className="thumbnailTools" style={{ marginBottom: 18 }}><div><b>{editorThumbnail ? "Thumbnail siap disimpan" : "Thumbnail belum dibuat"}</b><small>Thumbnail AI akan disimpan bersama MP4 di menu Short baru.</small></div><button type="button" className="shortsButton secondary" onClick={createEditorThumbnail} disabled={thumbnailGenerating || quoteLines.length === 0}>{thumbnailGenerating ? "Membuat Thumbnail…" : editorThumbnail ? "Buat Ulang Thumbnail" : "✨ Buat Thumbnail AI"}</button></div>
+          {thumbnailStatus && <p className="editorHint" role="status">{thumbnailStatus}</p>}
+          {editorThumbnailUrl && <img src={editorThumbnailUrl} alt="Preview Thumbnail AI" style={{ display: "block", width: "min(100%, 220px)", aspectRatio: "9 / 16", objectFit: "cover", borderRadius: 12, marginBottom: 18 }} />}
+          <div className="panelHead" style={{ marginTop: 25 }}>
+            <div>
+              <h2>4. Musik latar</h2>
               <p>Gunakan musik sendiri agar sesuai dengan suasana kata bijak.</p>
             </div>
           </div>
@@ -617,7 +658,7 @@ export default function EditorPage() {
           )}
           {renderStatus && <p className="editorHint" role="status" style={{ marginTop: 14 }}>{renderStatus}</p>}
           {saveStatus && <div role="status" aria-live="polite" style={{ marginTop: 14, padding: 14, borderRadius: 12, border: `1px solid ${savedShortId ? "#16a34a" : saveStatus.startsWith("GAGAL") ? "#dc2626" : "rgba(128,128,128,.35)"}`, background: savedShortId ? "rgba(22,163,74,.10)" : saveStatus.startsWith("GAGAL") ? "rgba(220,38,38,.08)" : "rgba(128,128,128,.08)", color: "inherit", lineHeight: 1.6 }}><strong style={{ display: "block", marginBottom: 4 }}>{savedShortId ? "✓ Tersimpan di Daftar Short" : saveStatus.startsWith("GAGAL") ? "Penyimpanan gagal" : "Status penyimpanan"}</strong><span>{saveStatus}</span></div>}
-          {savedShortId && <Link href="/shorts" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 10, textDecoration: "none" }}>Buka Daftar Short</Link>}
+          {savedShortId && <Link href="/short-baru" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 10, textDecoration: "none" }}>Buka Short baru</Link>}
           {downloadUrl && (
             <a href={downloadUrl} download="kubang-kata.mp4" className="primaryButton" style={{ display: "block", textAlign: "center", marginTop: 12, textDecoration: "none" }}>
               Unduh Video MP4
