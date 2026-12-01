@@ -401,7 +401,7 @@ export default function EditorPage() {
                 "content-type": "application/json",
                 authorization: "Bearer " + accessToken
               },
-              body: JSON.stringify({ text: quoteLines.join("\\n").slice(0, 5000), title: metadata.title || quoteLines[0] || "Kubang Kata" })
+              body: JSON.stringify({ text: quoteLines.join("\n").slice(0, 5000), title: metadata.title || quoteLines[0] || "Kubang Kata" })
             });
             const thumbnailResult = await thumbnailResponse.json();
             if (!thumbnailResponse.ok || !thumbnailResult.image) {
