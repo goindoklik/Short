@@ -399,11 +399,11 @@ export default function EditorPage() {
       <section className="panel editorPanel" style={{ marginBottom: 18 }}>
         <div className="panelHead">
           <div><h2>Ambil bahan dari Bank Short</h2><p>Pilih draft untuk mengisi teks, background, dan musik. Draft asli tetap tersimpan.</p></div>
-          <button type="button" className="secondaryButton" onClick={openBankPicker} disabled={bankLoading || bankImporting}>{bankLoading ? "Memuat…" : "Pilih dari Bank Short"}</button>
+          <button type="button" className="shortsButton secondary" onClick={openBankPicker} disabled={bankLoading || bankImporting}>{bankLoading ? "Memuat…" : "Pilih dari Bank Short"}</button>
         </div>
         {bankStatus && <p className="editorHint" role="status">{bankStatus}</p>}
         {bankPickerOpen && <div style={{ marginTop: 12, border: "1px solid rgba(128,128,128,.3)", borderRadius: 12, padding: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}><strong>Draft Bank Short</strong><button type="button" className="secondaryButton" onClick={() => setBankPickerOpen(false)} disabled={bankImporting}>Tutup</button></div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}><strong>Draft Bank Short</strong><button type="button" className="shortsButton secondary" onClick={() => setBankPickerOpen(false)} disabled={bankImporting}>Tutup</button></div>
           {bankLoading ? <p>Memuat daftar draft…</p> : bankItems.length === 0 ? <p className="editorHint">Tidak ada draft tersedia.</p> : <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
             {bankItems.map((item) => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 12, borderRadius: 10, background: "rgba(128,128,128,.08)" }}>
               <div style={{ minWidth: 0 }}><strong>{item.title || item.quote_text.split("\n")[0] || "Draft tanpa judul"}</strong><p className="editorHint" style={{ margin: "4px 0 0" }}>{item.category} · {item.background_path && item.music_path ? "Background & musik tersedia" : "Bahan belum lengkap"}</p></div>
