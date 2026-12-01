@@ -24,6 +24,11 @@ export default function EditorPage() {
   const [downloadUrl, setDownloadUrl] = useState("");
   const [savedShortId, setSavedShortId] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+  const [bankItems, setBankItems] = useState<Array<{id:string;category:string;quote_text:string;background_path:string|null;music_path:string|null;title:string|null;background_name:string|null;music_name:string|null}>>([]);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [bankImporting, setBankImporting] = useState(false);
+  const [bankStatus, setBankStatus] = useState("");
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -58,6 +63,47 @@ export default function EditorPage() {
     [quotes]
   );
   const loopCount = backgroundDuration > 0 ? Math.ceil(targetDuration / backgroundDuration) : 0;
+
+  async function openBankPicker() {
+    setBankPickerOpen(true); setBankStatus(""); setBankLoading(true);
+    try {
+      const supabase = supabaseClient();
+      if (!supabase) throw new Error("Koneksi Supabase belum dikonfigurasi.");
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw new Error("Silakan masuk terlebih dahulu.");
+      const { data, error } = await supabase.from("bank_short_items")
+        .select("id,category,quote_text,background_path,music_path,title,background_name,music_name")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      setBankItems((data || []) as typeof bankItems);
+      if (!data?.length) setBankStatus("Belum ada draft di Bank Short.");
+    } catch (error) {
+      setBankStatus(error instanceof Error ? error.message : "Gagal memuat Bank Short.");
+    } finally { setBankLoading(false); }
+  }
+
+  async function importBankItem(item: (typeof bankItems)[number]) {
+    setBankImporting(true); setBankStatus("Mengambil bahan dari Bank Short…");
+    try {
+      const supabase = supabaseClient();
+      if (!supabase) throw new Error("Koneksi Supabase belum dikonfigurasi.");
+      if (!item.background_path || !item.music_path) throw new Error("Draft belum memiliki background dan musik.");
+      const [bg, music] = await Promise.all([
+        supabase.storage.from("bank-short-assets").download(item.background_path),
+        supabase.storage.from("bank-short-assets").download(item.music_path)
+      ]);
+      if (bg.error) throw bg.error;
+      if (music.error) throw music.error;
+      if (!bg.data || !music.data) throw new Error("File background atau musik tidak ditemukan.");
+      setQuotes(item.quote_text || "");
+      setBackgroundFile(new File([bg.data], item.background_name || item.background_path.split("/").pop() || "background.mp4", { type: bg.data.type || "video/mp4" }));
+      setMusicFile(new File([music.data], item.music_name || item.music_path.split("/").pop() || "musik.mp3", { type: music.data.type || "audio/mpeg" }));
+      setBankStatus("Bahan berhasil diambil. Durasi dan pengaturan editor tetap seperti semula. Draft Bank Short tidak dihapus.");
+      setBankPickerOpen(false);
+    } catch (error) {
+      setBankStatus(error instanceof Error ? error.message : "Gagal mengambil draft Bank Short.");
+    } finally { setBankImporting(false); }
+  }
 
   async function exportVideo() {
     if (!backgroundUrl || !musicUrl || quoteLines.length === 0) {
@@ -350,6 +396,22 @@ export default function EditorPage() {
         <span className="editorFormat">YOUTUBE SHORTS · 9:16</span>
       </header>
 
+      <section className="panel editorPanel" style={{ marginBottom: 18 }}>
+        <div className="panelHead">
+          <div><h2>Ambil bahan dari Bank Short</h2><p>Pilih draft untuk mengisi teks, background, dan musik. Draft asli tetap tersimpan.</p></div>
+          <button type="button" className="secondaryButton" onClick={openBankPicker} disabled={bankLoading || bankImporting}>{bankLoading ? "Memuat…" : "Pilih dari Bank Short"}</button>
+        </div>
+        {bankStatus && <p className="editorHint" role="status">{bankStatus}</p>}
+        {bankPickerOpen && <div style={{ marginTop: 12, border: "1px solid rgba(128,128,128,.3)", borderRadius: 12, padding: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}><strong>Draft Bank Short</strong><button type="button" className="secondaryButton" onClick={() => setBankPickerOpen(false)} disabled={bankImporting}>Tutup</button></div>
+          {bankLoading ? <p>Memuat daftar draft…</p> : bankItems.length === 0 ? <p className="editorHint">Tidak ada draft tersedia.</p> : <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
+            {bankItems.map((item) => <div key={item.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: 12, borderRadius: 10, background: "rgba(128,128,128,.08)" }}>
+              <div style={{ minWidth: 0 }}><strong>{item.title || item.quote_text.split("\n")[0] || "Draft tanpa judul"}</strong><p className="editorHint" style={{ margin: "4px 0 0" }}>{item.category} · {item.background_path && item.music_path ? "Background & musik tersedia" : "Bahan belum lengkap"}</p></div>
+              <button type="button" className="primaryButton" onClick={() => importBankItem(item)} disabled={bankImporting || !item.background_path || !item.music_path}>{bankImporting ? "Mengambil…" : "Ambil"}</button>
+            </div>)}
+          </div>}
+        </div>}
+      </section>
       <div className="editorGrid">
         <section className="panel editorPanel">
           <div className="panelHead">
