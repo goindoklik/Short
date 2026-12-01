@@ -71,6 +71,35 @@ export default function ShortsPage(){
   setBusy("");
  }
 
+
+ async function downloadAllThumbnails(){
+  const targets=rows.filter(row=>!!row.thumbnail_url);
+  if(!targets.length){setError("Belum ada Thumbnail yang tersimpan.");return;}
+  setBusy("zip");setError("");
+  try{
+   const encoder=new TextEncoder();
+   const crc32=(bytes:Uint8Array)=>{let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;};
+   const u16=(v:number)=>[v&255,(v>>>8)&255],u32=(v:number)=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+   const local:number[]=[];const central:number[]=[];let offset=0;const usedNames=new Set<string>();
+   for(const row of targets){
+    let url=thumbnailUrls[row.id];
+    if(!url){const db=supabase();if(!db)throw new Error("Koneksi database tidak tersedia.");const {data,error}=await db.storage.from("short-thumbnails").createSignedUrl(row.thumbnail_url!,3600);if(error||!data?.signedUrl)throw new Error("Gagal mengakses Thumbnail: "+row.title);url=data.signedUrl;}
+    const response=await fetch(url);if(!response.ok)throw new Error("Gagal mengunduh Thumbnail: "+row.title);
+    const bytes=new Uint8Array(await response.arrayBuffer());const base=(row.title||"thumbnail").replace(/[\\/:*?"<>|]/g,"-").replace(/\s+/g," ").trim().slice(0,100)||"thumbnail";
+    let name=base+".png",n=2;while(usedNames.has(name.toLowerCase()))name=base+" ("+(n++)+").png";usedNames.add(name.toLowerCase());
+    const nameBytes=encoder.encode(name),crc=crc32(bytes),now=new Date(),time=(now.getHours()<<11)|(now.getMinutes()<<5)|Math.floor(now.getSeconds()/2),date=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+    local.push(...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(bytes.length),...u32(bytes.length),...u16(nameBytes.length),...u16(0),...nameBytes,...bytes);
+    central.push(...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(bytes.length),...u32(bytes.length),...u16(nameBytes.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...nameBytes);
+    offset=local.length;
+   }
+   const end=[...u32(0x06054b50),...u16(0),...u16(0),...u16(targets.length),...u16(targets.length),...u32(central.length),...u32(local.length),...u16(0)];
+   const archive=new Blob([new Uint8Array([...local,...central,...end])],{type:"application/zip"});
+   const objectUrl=URL.createObjectURL(archive),link=document.createElement("a");link.href=objectUrl;link.download="Semua-Thumbnail-Kubang-Short.zip";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+   setError("Berhasil menyiapkan ZIP berisi "+targets.length+" Thumbnail.");
+  }catch(error){setError(error instanceof Error?error.message:"Gagal membuat ZIP Thumbnail.");}
+  finally{setBusy("");}
+ }
+
  async function renderQuoteOnly(row:ShortRow){
   const db=supabase();if(!db)return;
   const quote=(drafts[row.id]?.quote||"").trim();
@@ -243,7 +272,7 @@ export default function ShortsPage(){
   {error&&<p className="shortError">{error}</p>}
   <section className="studioPanel">
    <div className="studioTabs">{tabs.map(name=><button key={name} className={tab===name?"studioTab active":"studioTab"} onClick={()=>setTab(name)}>{name}<span>{name==="Semua"?rows.length:name==="Sudah di YouTube"?rows.filter(row=>!!(row.youtube_video_id||row.youtube_url)).length:name==="Terjadwal"?rows.filter(row=>category(row.stage)==="Terjadwal"&&!row.youtube_video_id&&!row.youtube_url).length:rows.filter(row=>category(row.stage)===name).length}</span></button>)}</div>
-   <div className="studioToolbar"><input aria-label="Cari konten" placeholder="Cari judul, deskripsi, hashtag, atau tag…" value={search} onChange={e=>setSearch(e.target.value)}/><span>{filtered.length} video</span>{selected.length>0&&<button className="shortsButton danger" disabled={busy==="bulk"} onClick={()=>remove(selected)}>Hapus pilihan ({selected.length})</button>}</div>
+   <div className="studioToolbar"><input aria-label="Cari konten" placeholder="Cari judul, deskripsi, hashtag, atau tag…" value={search} onChange={e=>setSearch(e.target.value)}/><span>{filtered.length} video</span>{rows.some(row=>!!row.thumbnail_url)&&<button className="shortsButton secondary" disabled={busy==="zip"} onClick={downloadAllThumbnails}>{busy==="zip"?"Menyiapkan ZIP…":"Unduh Semua Thumbnail (ZIP) · "+rows.filter(row=>!!row.thumbnail_url).length}</button>}{selected.length>0&&<button className="shortsButton danger" disabled={busy==="bulk"} onClick={()=>remove(selected)}>Hapus pilihan ({selected.length})</button>}</div>
    {loading?<div className="shortEmpty">Memuat daftar Short…</div>:filtered.length===0?<div className="shortEmpty">{rows.length===0?"Belum ada video Short. Buat video dari Studio Video, lalu hasilnya akan tersimpan otomatis di sini.":"Tidak ada konten yang cocok dengan pencarian atau filter ini."}</div>:
    <div className="studioTableWrap"><table className="studioTable"><thead><tr><th className="checkCol"><input type="checkbox" aria-label="Pilih semua" checked={allSelected} onChange={()=>setSelected(allSelected?selected.filter(id=>!filtered.some(row=>row.id===id)):[...new Set([...selected,...filtered.map(row=>row.id)])])}/></th><th>Video</th><th>Visibilitas</th><th>Tanggal</th><th></th></tr></thead><tbody>{filtered.map(row=><Fragment key={row.id}><tr>
     <td><input type="checkbox" aria-label={`Pilih ${row.title}`} checked={selected.includes(row.id)} onChange={()=>toggle(row.id)}/></td>
