@@ -100,9 +100,9 @@ export default function ShortsPage(){
     const vw=video!.videoWidth||1080,vh=video!.videoHeight||1920,scale=Math.max(1080/vw,1920/vh),w=vw*scale,h=vh*scale;
     ctx.fillStyle="#000";ctx.fillRect(0,0,1080,1920);ctx.drawImage(video!, (1080-w)/2,(1920-h)/2,w,h);
     const shade=ctx.createLinearGradient(0,0,0,1920);shade.addColorStop(0,"rgba(0,0,0,.18)");shade.addColorStop(.35,"rgba(0,0,0,.38)");shade.addColorStop(.65,"rgba(0,0,0,.38)");shade.addColorStop(1,"rgba(0,0,0,.55)");ctx.fillStyle=shade;ctx.fillRect(0,0,1080,1920);
-    ctx.save();ctx.font="800 80px Manrope,Arial,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="#000";ctx.shadowBlur=8*3.48;ctx.shadowOffsetY=2*3.48;
-    const wrapped:string[]=[];for(const paragraph of lines){let line="";for(const word of paragraph.split(/\s+/)){const next=line?line+" "+word:word;if(ctx.measureText(next).width>926&&line){wrapped.push(line);line=word;}else line=next;}if(line)wrapped.push(line);}
-    const lineHeight=108,startY=960-((wrapped.length-1)*lineHeight)/2;wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight));ctx.restore();
+    ctx.save();ctx.font="800 110px Arial,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="#000";ctx.shadowBlur=22;ctx.shadowOffsetY=6;
+    const wrapped:string[]=[];for(const paragraph of lines){let line="";for(const word of paragraph.split(/\s+/)){const next=line?line+" "+word:word;if(ctx.measureText(next).width>860&&line){wrapped.push(line);line=word;}else line=next;}if(line)wrapped.push(line);}
+    const lineHeight=145,startY=960-((wrapped.length-1)*lineHeight)/2;wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight));ctx.restore();
     ctx.save();ctx.font="600 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.8)";ctx.textAlign="center";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
    };
    video.currentTime=0;
