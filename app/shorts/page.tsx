@@ -12,7 +12,7 @@ type ShortRow = {
 type Draft = {title:string;description:string;hashtags:string;tags:string;playlist:string};
 let client:SupabaseClient|null=null;
 function supabase(){if(!client&&process.env.NEXT_PUBLIC_SUPABASE_URL&&process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)client=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);return client;}
-const tabs=["Semua","Draf","Siap Upload","Terjadwal","Dipublikasikan"];
+const tabs=["Semua","Draf","Siap Upload","Terjadwal","Dipublikasikan","Sudah di YouTube"];
 function category(stage:string){if(stage==="Terbit")return "Dipublikasikan";if(stage==="Terjadwal")return "Terjadwal";if(stage==="Siap Upload")return "Siap Upload";return "Draf";}
 function date(value?:string|null){return value?new Date(value).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}):"—";}
 function localDateTime(value?:string|null){if(!value)return "";const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
@@ -53,7 +53,7 @@ export default function ShortsPage(){
   setDrafts(nextDrafts);setUrls(nextUrls);setThumbnailUrls(nextThumbs);setScheduleDrafts(nextSchedules);setSelected(old=>old.filter(id=>list.some(row=>row.id===id)));setLoading(false);
  },[]);
  useEffect(()=>{load();},[load]);
- const filtered=useMemo(()=>rows.filter(row=>(tab==="Semua"||category(row.stage)===tab)&&[row.title,row.description||"",row.hashtags||"",row.tags||""].join(" ").toLowerCase().includes(search.toLowerCase())),[rows,tab,search]);
+ const filtered=useMemo(()=>rows.filter(row=>(tab==="Semua"||(tab==="Sudah di YouTube"?!!(row.youtube_video_id||row.youtube_url):category(row.stage)===tab))&&[row.title,row.description||"",row.hashtags||"",row.tags||""].join(" ").toLowerCase().includes(search.toLowerCase())),[rows,tab,search]);
  function change(id:string,key:keyof Draft,value:string){setDrafts(old=>({...old,[id]:{...old[id],[key]:value}}));if(key==="playlist"&&!rows.find(row=>row.id===id)?.scheduled_at){setScheduleDrafts(old=>({...old,[id]:suggestedSchedule(value)}));}}
  async function save(id:string){
   const db=supabase();if(!db)return;const item=drafts[id];if(!item?.title.trim()){setError("Judul video wajib diisi.");return;}
@@ -131,7 +131,7 @@ export default function ShortsPage(){
   <header className="shortsTop"><div><Link href="/" className="editorBack">← Dashboard</Link><div className="eyebrow">KUBANG SHORT · CONTENT STUDIO</div><h1>Daftar Short</h1><p className="sub">Kelola video, detail publikasi, dan status konten dalam satu tempat.</p></div><div className="shortsActions"><span className="youtubeConnection">{youtubeConnected?"YouTube terhubung"+(youtubeChannel?" · "+youtubeChannel:""):"YouTube belum terhubung"}</span><button className="shortsButton secondary" disabled={busy==="youtube-connect"} onClick={connectYoutube}>{youtubeConnected?"Hubungkan ulang":"Hubungkan YouTube"}</button><Link href="/editor" className="shortsButton">＋ Buat Short</Link><button className="shortsButton secondary" onClick={()=>{setLoading(true);load();}}>Muat ulang</button></div></header>
   {error&&<p className="shortError">{error}</p>}
   <section className="studioPanel">
-   <div className="studioTabs">{tabs.map(name=><button key={name} className={tab===name?"studioTab active":"studioTab"} onClick={()=>setTab(name)}>{name}<span>{name==="Semua"?rows.length:rows.filter(row=>category(row.stage)===name).length}</span></button>)}</div>
+   <div className="studioTabs">{tabs.map(name=><button key={name} className={tab===name?"studioTab active":"studioTab"} onClick={()=>setTab(name)}>{name}<span>{name==="Semua"?rows.length:name==="Sudah di YouTube"?rows.filter(row=>!!(row.youtube_video_id||row.youtube_url)).length:rows.filter(row=>category(row.stage)===name).length}</span></button>)}</div>
    <div className="studioToolbar"><input aria-label="Cari konten" placeholder="Cari judul, deskripsi, hashtag, atau tag…" value={search} onChange={e=>setSearch(e.target.value)}/><span>{filtered.length} video</span>{selected.length>0&&<button className="shortsButton danger" disabled={busy==="bulk"} onClick={()=>remove(selected)}>Hapus pilihan ({selected.length})</button>}</div>
    {loading?<div className="shortEmpty">Memuat daftar Short…</div>:filtered.length===0?<div className="shortEmpty">{rows.length===0?"Belum ada video Short. Buat video dari Studio Video, lalu hasilnya akan tersimpan otomatis di sini.":"Tidak ada konten yang cocok dengan pencarian atau filter ini."}</div>:
    <div className="studioTableWrap"><table className="studioTable"><thead><tr><th className="checkCol"><input type="checkbox" aria-label="Pilih semua" checked={allSelected} onChange={()=>setSelected(allSelected?selected.filter(id=>!filtered.some(row=>row.id===id)):[...new Set([...selected,...filtered.map(row=>row.id)])])}/></th><th>Video</th><th>Visibilitas</th><th>Tanggal</th><th></th></tr></thead><tbody>{filtered.map(row=><Fragment key={row.id}><tr>
