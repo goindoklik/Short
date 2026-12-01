@@ -94,7 +94,8 @@ export default function ShortsPage(){
    const crc32=(bytes:Uint8Array)=>{let crc=0xffffffff;for(const byte of bytes){crc^=byte;for(let bit=0;bit<8;bit++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;};
    const u16=(v:number)=>[v&255,(v>>>8)&255],u32=(v:number)=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
    const header=(parts:number[])=>new Uint8Array(parts);
-   const localParts:BlobPart[]=[];const centralParts:Uint8Array[]=[];let localSize=0,centralSize=0;const usedNames=new Set<string>();
+   const asArrayBuffer=(bytes:Uint8Array):ArrayBuffer=>{const copy=new ArrayBuffer(bytes.byteLength);new Uint8Array(copy).set(bytes);return copy;};
+   const localParts:ArrayBuffer[]=[];const centralParts:ArrayBuffer[]=[];let localSize=0,centralSize=0;const usedNames=new Set<string>();
    for(const row of targets){
     let url=thumbnailUrls[row.id];
     if(!url){const db=supabase();if(!db)throw new Error("Koneksi database tidak tersedia.");const {data,error}=await db.storage.from("short-thumbnails").createSignedUrl(row.thumbnail_url!,3600);if(error||!data?.signedUrl)throw new Error("Gagal mengakses Thumbnail: "+row.title);url=data.signedUrl;}
@@ -103,12 +104,12 @@ export default function ShortsPage(){
     let name=base+".png",n=2;while(usedNames.has(name.toLowerCase()))name=base+" ("+(n++)+").png";usedNames.add(name.toLowerCase());
     const nameBytes=encoder.encode(name),crc=crc32(bytes),now=new Date(),time=(now.getHours()<<11)|(now.getMinutes()<<5)|Math.floor(now.getSeconds()/2),date=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
     const localHeader=header([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(bytes.length),...u32(bytes.length),...u16(nameBytes.length),...u16(0),...nameBytes]);
-    localParts.push(localHeader,bytes);localSize+=localHeader.length+bytes.length;
+    localParts.push(asArrayBuffer(localHeader),asArrayBuffer(bytes));localSize+=localHeader.length+bytes.length;
     const centralHeader=header([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(time),...u16(date),...u32(crc),...u32(bytes.length),...u32(bytes.length),...u16(nameBytes.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(localSize-localHeader.length-bytes.length),...nameBytes]);
-    centralParts.push(centralHeader);centralSize+=centralHeader.length;
+    centralParts.push(asArrayBuffer(centralHeader));centralSize+=centralHeader.length;
    }
    const endRecord=header([...u32(0x06054b50),...u16(0),...u16(0),...u16(targets.length),...u16(targets.length),...u32(centralSize),...u32(localSize),...u16(0)]);
-   const archive=new Blob([...localParts,...centralParts,endRecord],{type:"application/zip"});
+   const archive=new Blob([...localParts,...centralParts,asArrayBuffer(endRecord)],{type:"application/zip"});
    const objectUrl=URL.createObjectURL(archive),link=document.createElement("a");link.href=objectUrl;link.download="Semua-Thumbnail-Kubang-Short.zip";document.body.appendChild(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
    setError("Berhasil menyiapkan ZIP berisi "+targets.length+" Thumbnail.");
   }catch(error){setError(error instanceof Error?error.message:"Gagal membuat ZIP Thumbnail.");}
