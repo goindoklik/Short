@@ -127,12 +127,19 @@ export async function onRequest({request,env}:{request:Request;env:YoutubeEnv}) 
     const playlistName=typeof row.playlist==="string"?row.playlist:"";
     if(playlistName) {
       try {
-        const listResponse=await fetch("https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50",{headers:{authorization:"Bearer "+accessToken}});
-        const listData=await listResponse.json() as {items?:Array<{id:string;snippet?:{title?:string}}>;error?:{message?:string}};
-        if(!listResponse.ok) throw new Error(listData.error?.message||"Gagal membaca playlist channel YouTube.");
-        const target=listData.items?.find(item=>item.snippet?.title?.trim().toLocaleLowerCase()===playlistName.trim().toLocaleLowerCase());
+        let pageToken="";
+        let target:{id:string;snippet?:{title?:string}}|undefined;
+        do {
+          const params=new URLSearchParams({part:"snippet",mine:"true",maxResults:"50"});
+          if(pageToken)params.set("pageToken",pageToken);
+          const listResponse=await fetch("https://www.googleapis.com/youtube/v3/playlists?"+params.toString(),{headers:{authorization:"Bearer "+accessToken}});
+          const listData=await listResponse.json() as {items?:Array<{id:string;snippet?:{title?:string}}>;nextPageToken?:string;error?:{message?:string}};
+          if(!listResponse.ok)throw new Error(listData.error?.message||"Gagal membaca playlist channel YouTube.");
+          target=listData.items?.find(item=>item.snippet?.title?.trim().toLocaleLowerCase()===playlistName.trim().toLocaleLowerCase());
+          pageToken=target?"":(listData.nextPageToken||"");
+        } while(pageToken);
         if(!target) {
-          playlistWarning="Playlist \""+playlistName+"\" belum ditemukan di channel YouTube. Buat playlist dengan nama yang sama, lalu klik Kirim Thumbnail & Playlist untuk menambahkan video."; 
+          playlistWarning="Playlist \""+playlistName+"\" belum ditemukan di channel YouTube. Buat playlist dengan nama yang sama, lalu klik Kirim Thumbnail & Playlist untuk menambahkan video.";
         } else {
           const existingResponse=await fetch("https://www.googleapis.com/youtube/v3/playlistItems?part=id&playlistId="+encodeURIComponent(target.id)+"&videoId="+encodeURIComponent(videoId)+"&maxResults=1",{headers:{authorization:"Bearer "+accessToken}});
           const existingData=await existingResponse.json() as {items?:Array<{id:string}>;error?:{message?:string}};
