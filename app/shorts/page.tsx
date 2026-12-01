@@ -88,7 +88,13 @@ export default function ShortsPage(){
    const audioTracks=originalStream.getAudioTracks();
    if(!audioTracks.length)throw new Error("Audio pada MP4 sumber tidak ditemukan. File asli tidak diubah.");
    mediaStream=canvasStream;audioTracks.forEach(track=>mediaStream!.addTrack(track));
-   const mimeType=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+   const mimeType=[
+     "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+     "video/mp4",
+     "video/webm;codecs=vp9,opus",
+     "video/webm;codecs=vp8,opus",
+     "video/webm"
+    ].find(type=>MediaRecorder.isTypeSupported(type));
    if(!mimeType)throw new Error("Format rekaman tidak didukung browser.");
    const recorder=new MediaRecorder(mediaStream,{mimeType,videoBitsPerSecond:5000000});
    const chunks:BlobPart[]=[];
@@ -100,19 +106,21 @@ export default function ShortsPage(){
     const vw=video!.videoWidth||1080,vh=video!.videoHeight||1920,scale=Math.max(1080/vw,1920/vh),w=vw*scale,h=vh*scale;
     ctx.fillStyle="#000";ctx.fillRect(0,0,1080,1920);ctx.drawImage(video!, (1080-w)/2,(1920-h)/2,w,h);
     const shade=ctx.createLinearGradient(0,0,0,1920);shade.addColorStop(0,"rgba(0,0,0,.18)");shade.addColorStop(.35,"rgba(0,0,0,.38)");shade.addColorStop(.65,"rgba(0,0,0,.38)");shade.addColorStop(1,"rgba(0,0,0,.55)");ctx.fillStyle=shade;ctx.fillRect(0,0,1080,1920);
-    ctx.save();ctx.font="800 110px Arial,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#fff";ctx.shadowColor="#000";ctx.shadowBlur=22;ctx.shadowOffsetY=6;
-    const wrapped:string[]=[];for(const paragraph of lines){let line="";for(const word of paragraph.split(/\s+/)){const next=line?line+" "+word:word;if(ctx.measureText(next).width>860&&line){wrapped.push(line);line=word;}else line=next;}if(line)wrapped.push(line);}
-    const lineHeight=145,startY=960-((wrapped.length-1)*lineHeight)/2;wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight));ctx.restore();
+    const maxWidth=850;const wrapped:string[]=[];let currentLine="";
+    ctx.font="600 68px Arial,sans-serif";
+    for(const paragraph of lines){for(const word of paragraph.split(/\s+/)){const candidate=currentLine?currentLine+" "+word:word;if(ctx.measureText(candidate).width>maxWidth&&currentLine){wrapped.push(currentLine);currentLine=word;}else currentLine=candidate;}if(currentLine){wrapped.push(currentLine);currentLine="";}}
+    const lineHeight=92,startY=960-((wrapped.length-1)*lineHeight)/2;
+    ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="600 68px Arial,sans-serif";ctx.shadowColor="rgba(0,0,0,0.75)";ctx.shadowBlur=22;ctx.shadowOffsetY=5;ctx.fillStyle="#ffffff";
+    wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight,maxWidth));ctx.restore();
     ctx.save();ctx.font="600 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.8)";ctx.textAlign="center";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
    };
-   video.currentTime=0;
+   video.pause();video.currentTime=0;
    await video.play();
-   paint();
    recorder.start(1000);
-   const startedAt=performance.now();
-   let raf=0;const frame=()=>{if(!video)return;paint();const elapsed=(performance.now()-startedAt)/1000;if(elapsed>=duration){cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}else raf=requestAnimationFrame(frame);};
+   let startedAt=0;let raf=0;
+   const frame=(now:number)=>{if(!video)return;if(!startedAt)startedAt=now;paint();const elapsed=(now-startedAt)/1000;if(elapsed<duration)raf=requestAnimationFrame(frame);else{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}};
    raf=requestAnimationFrame(frame);
-   watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();},(duration+8)*1000);
+   watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();},(duration+5)*1000);
    const recorded=await stopped;if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
    video.pause();originalStream.getTracks().forEach(t=>t.stop());canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
    if(!recorded.size)throw new Error("Hasil render kosong.");
