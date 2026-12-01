@@ -396,7 +396,8 @@ export default function EditorPage() {
           description: metadata.description,
           notes: quoteLines.join("\n"),
           hashtags: metadata.hashtags,
-          tags: metadata.tags
+          tags: metadata.tags,
+          playlist: "Kehidupan"
         }).select("id").single();
         if (insertError) {
           await supabase.storage.from("short-videos").remove([filePath]);
