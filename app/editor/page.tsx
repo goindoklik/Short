@@ -129,6 +129,7 @@ export default function EditorPage() {
 
     let audioContext: AudioContext | null = null;
     let stream: MediaStream | null = null;
+    let recordingWatchdog: number | null = null;
     try {
       const video = previewVideoRef.current;
       if (!video) throw new Error("Video background belum siap. Muat ulang halaman lalu coba lagi.");
@@ -215,7 +216,7 @@ export default function EditorPage() {
         ctx.restore();
       };
 
-      const startedAt = performance.now();
+      let startedAt = 0;
       const segmentDuration = targetDuration / quoteLines.length;
       let animationFrame = 0;
       let lastProgressUpdate = 0;
@@ -261,9 +262,21 @@ export default function EditorPage() {
 
       recorder.start(1000);
       await audio.play();
+      startedAt = performance.now();
       animationFrame = requestAnimationFrame(paint);
       setRenderStatus("Merekam video dan menyelaraskan musik...");
+      // Pengaman: perekaman tetap dihentikan meskipun requestAnimationFrame browser tertunda.
+      recordingWatchdog = window.setTimeout(() => {
+        if (recorder.state === "recording") {
+          cancelAnimationFrame(animationFrame);
+          recorder.stop();
+        }
+      }, (targetDuration + 5) * 1000);
       const webmBlob = await stopped;
+      if (recordingWatchdog !== null) {
+        window.clearTimeout(recordingWatchdog);
+        recordingWatchdog = null;
+      }
       video.pause();
       audio.pause();
       audio.currentTime = 0;
@@ -423,6 +436,7 @@ export default function EditorPage() {
       const message = error instanceof Error ? error.message : "Terjadi kesalahan saat membuat video.";
       setRenderStatus("Render gagal: " + message);
     } finally {
+      if (recordingWatchdog !== null) window.clearTimeout(recordingWatchdog);
       if (stream) stream.getTracks().forEach((track) => track.stop());
       if (audioContext && audioContext.state !== "closed") await audioContext.close();
       setRendering(false);
