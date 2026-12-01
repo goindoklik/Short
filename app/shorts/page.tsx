@@ -16,6 +16,7 @@ const tabs=["Semua","Draf","Siap Upload","Terjadwal","Dipublikasikan"];
 function category(stage:string){if(stage==="Terbit")return "Dipublikasikan";if(stage==="Terjadwal")return "Terjadwal";if(stage==="Siap Upload")return "Siap Upload";return "Draf";}
 function date(value?:string|null){return value?new Date(value).toLocaleDateString("id-ID",{day:"numeric",month:"short",year:"numeric"}):"—";}
 function localDateTime(value?:string|null){if(!value)return "";const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+function suggestedSchedule(playlist:string){const hour=playlist==="Kehidupan"?7:playlist==="Renungan"?12:19;const now=new Date();const target=new Date(now);target.setHours(hour,0,0,0);if(target.getTime()<=now.getTime())target.setDate(target.getDate()+1);const pad=(n:number)=>String(n).padStart(2,"0");return `${target.getFullYear()}-${pad(target.getMonth()+1)}-${pad(target.getDate())}T${pad(hour)}:00`;}
 function dateTime(value?:string|null){return value?new Date(value).toLocaleString("id-ID",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"}):"—";}
 
 export default function ShortsPage(){
@@ -45,7 +46,7 @@ export default function ShortsPage(){
   const nextDrafts:Record<string,Draft>={};const nextUrls:Record<string,string>={};const nextThumbs:Record<string,string>={};const nextSchedules:Record<string,string>={};
   await Promise.all(list.map(async item=>{
    nextDrafts[item.id]={title:item.title||"",description:item.description||"",hashtags:item.hashtags||"",tags:item.tags||"",playlist:item.playlist||"Kehidupan"};
-   nextSchedules[item.id]=localDateTime(item.scheduled_at);
+   nextSchedules[item.id]=localDateTime(item.scheduled_at)||suggestedSchedule(item.playlist||"Kehidupan");
    if(item.video_url){const {data:signed}=await db.storage.from("short-videos").createSignedUrl(item.video_url,3600);if(signed?.signedUrl)nextUrls[item.id]=signed.signedUrl;}
    if(item.thumbnail_url){const {data:signed}=await db.storage.from("short-thumbnails").createSignedUrl(item.thumbnail_url,3600);if(signed?.signedUrl)nextThumbs[item.id]=signed.signedUrl;}
   }));
@@ -53,7 +54,7 @@ export default function ShortsPage(){
  },[]);
  useEffect(()=>{load();},[load]);
  const filtered=useMemo(()=>rows.filter(row=>(tab==="Semua"||category(row.stage)===tab)&&[row.title,row.description||"",row.hashtags||"",row.tags||""].join(" ").toLowerCase().includes(search.toLowerCase())),[rows,tab,search]);
- function change(id:string,key:keyof Draft,value:string){setDrafts(old=>({...old,[id]:{...old[id],[key]:value}}));}
+ function change(id:string,key:keyof Draft,value:string){setDrafts(old=>({...old,[id]:{...old[id],[key]:value}}));if(key==="playlist"&&!rows.find(row=>row.id===id)?.scheduled_at){setScheduleDrafts(old=>({...old,[id]:suggestedSchedule(value)}));}}
  async function save(id:string){
   const db=supabase();if(!db)return;const item=drafts[id];if(!item?.title.trim()){setError("Judul video wajib diisi.");return;}
   setBusy(id);setError("");
