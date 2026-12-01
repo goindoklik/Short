@@ -22,6 +22,7 @@ function dateTime(value?:string|null){return value?new Date(value).toLocaleStrin
 export default function ShortsPage(){
  const [rows,setRows]=useState<ShortRow[]>([]);
  const [urls,setUrls]=useState<Record<string,string>>({});
+ const [audioUrls,setAudioUrls]=useState<Record<string,string>>({});
  const [thumbnailUrls,setThumbnailUrls]=useState<Record<string,string>>({});
  const [scheduleDrafts,setScheduleDrafts]=useState<Record<string,string>>({});
  const [drafts,setDrafts]=useState<Record<string,Draft>>({});
@@ -43,14 +44,21 @@ export default function ShortsPage(){
   const {data,error:queryError}=await db.from("shorts").select("id,title,description,hashtags,tags,stage,video_url,thumbnail_url,notes,scheduled_at,published_at,youtube_video_id,youtube_url,playlist,created_at").order("created_at",{ascending:false});
   if(queryError){setError(queryError.message);setLoading(false);return;}
   const list=(data||[]) as ShortRow[];setRows(list);
-  const nextDrafts:Record<string,Draft>={};const nextUrls:Record<string,string>={};const nextThumbs:Record<string,string>={};const nextSchedules:Record<string,string>={};
+  const nextDrafts:Record<string,Draft>={};const nextUrls:Record<string,string>={};const nextAudioUrls:Record<string,string>={};const nextThumbs:Record<string,string>={};const nextSchedules:Record<string,string>={};
+  if(list.length){
+   const {data:audioAssets}=await db.from("assets").select("short_id,file_url").in("short_id",list.map(item=>item.id)).eq("asset_type","audio");
+   await Promise.all((audioAssets||[]).map(async asset=>{
+    const {data:signed}=await db.storage.from("bank-short-assets").createSignedUrl(asset.file_url,3600);
+    if(signed?.signedUrl)nextAudioUrls[asset.short_id]=signed.signedUrl;
+   }));
+  }
   await Promise.all(list.map(async item=>{
    nextDrafts[item.id]={title:item.title||"",description:item.description||"",hashtags:item.hashtags||"",tags:item.tags||"",playlist:item.playlist||"Kehidupan",quote:item.notes||""};
    nextSchedules[item.id]=localDateTime(item.scheduled_at)||suggestedSchedule(item.playlist||"Kehidupan");
    if(item.video_url){const {data:signed}=await db.storage.from("short-videos").createSignedUrl(item.video_url,3600);if(signed?.signedUrl)nextUrls[item.id]=signed.signedUrl;}
    if(item.thumbnail_url){const {data:signed}=await db.storage.from("short-thumbnails").createSignedUrl(item.thumbnail_url,3600);if(signed?.signedUrl)nextThumbs[item.id]=signed.signedUrl;}
   }));
-  setDrafts(nextDrafts);setUrls(nextUrls);setThumbnailUrls(nextThumbs);setScheduleDrafts(nextSchedules);setSelected(old=>old.filter(id=>list.some(row=>row.id===id)));setLoading(false);
+  setDrafts(nextDrafts);setUrls(nextUrls);setAudioUrls(nextAudioUrls);setThumbnailUrls(nextThumbs);setScheduleDrafts(nextSchedules);setSelected(old=>old.filter(id=>list.some(row=>row.id===id)));setLoading(false);
  },[]);
  useEffect(()=>{load();},[load]);
  const filtered=useMemo(()=>rows.filter(row=>(tab==="Semua"||(tab==="Sudah di YouTube"?!!(row.youtube_video_id||row.youtube_url):tab==="Terjadwal"?category(row.stage)==="Terjadwal"&&!row.youtube_video_id&&!row.youtube_url:category(row.stage)===tab))&&[row.title,row.description||"",row.notes||"",row.hashtags||"",row.tags||""].join(" ").toLowerCase().includes(search.toLowerCase())),[rows,tab,search]);
@@ -67,27 +75,40 @@ export default function ShortsPage(){
   const db=supabase();if(!db)return;
   const quote=(drafts[row.id]?.quote||"").trim();
   const sourceUrl=urls[row.id];
+  const audioUrl=audioUrls[row.id];
   if(!quote){setError("Isi Teks Kata Bijak terlebih dahulu, lalu simpan detail.");return;}
   if(!sourceUrl||!row.video_url){setError("File MP4 sumber tidak tersedia. Muat ulang daftar Short lalu coba lagi.");return;}
+  if(!audioUrl){setError("MP3 asli tidak ditemukan pada Short ini. MP3 harus disimpan saat produksi melalui Editor/Bank Short.");return;}
   if(typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream){setError("Browser belum mendukung render video. Gunakan Chrome atau Edge terbaru.");return;}
-  setBusy("render-"+row.id);setError("Menyiapkan render teks. MP4 asli tetap aman.");
-  let mediaStream:MediaStream|null=null;let watchdog:number|null=null;let video:HTMLVideoElement|null=null;
+  setBusy("render-"+row.id);setError("Menyiapkan render teks, MP3 asli, dan background looping. MP4 asli tetap aman.");
+  let mediaStream:MediaStream|null=null;let sourceVideoStream:MediaStream|null=null;let watchdog:number|null=null;let video:HTMLVideoElement|null=null;let audio:HTMLAudioElement|null=null;let audioContext:AudioContext|null=null;
   try{
    const {data:auth}=await db.auth.getUser();if(!auth.user)throw new Error("Sesi login berakhir. Silakan masuk kembali.");
-   video=document.createElement("video");video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.src=sourceUrl;
-   await new Promise<void>((resolve,reject)=>{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("MP4 sumber tidak dapat dibaca browser."));});
-   if(!Number.isFinite(video.duration)||video.duration<=0)throw new Error("Durasi MP4 sumber tidak valid.");
-   await new Promise<void>((resolve,reject)=>{if(video!.readyState>=2)resolve();else{video!.oncanplay=()=>resolve();video!.onerror=()=>reject(new Error("MP4 gagal dimuat."));}});
-   const duration=video.duration;
+   video=document.createElement("video");video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.muted=true;video.loop=true;video.src=sourceUrl;
+   audio=new Audio();audio.crossOrigin="anonymous";audio.preload="auto";audio.loop=false;audio.src=audioUrl;
+   await Promise.all([
+    new Promise<void>((resolve,reject)=>{if(video!.readyState>=1)resolve();else{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("MP4 background sumber tidak dapat dibaca browser."));}}),
+    new Promise<void>((resolve,reject)=>{audio!.onloadedmetadata=()=>resolve();audio!.onerror=()=>reject(new Error("MP3 asli tidak dapat dibaca browser."));})
+   ]);
+   if(!Number.isFinite(audio.duration)||audio.duration<=0)throw new Error("Durasi MP3 asli tidak valid.");
+   const duration=audio.duration;
+   await Promise.all([
+    new Promise<void>((resolve,reject)=>{if(video!.readyState>=2)resolve();else{video!.oncanplay=()=>resolve();video!.onerror=()=>reject(new Error("Background gagal dimuat."));}}),
+    new Promise<void>((resolve,reject)=>{if(audio!.readyState>=2)resolve();else{audio!.oncanplay=()=>resolve();audio!.onerror=()=>reject(new Error("MP3 gagal dimuat."));}})
+   ]);
    const canvas=document.createElement("canvas");canvas.width=1080;canvas.height=1920;
    const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas tidak tersedia.");
    const canvasStream=canvas.captureStream(30);
    const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
-   if(!capture)throw new Error("Browser tidak mendukung pengambilan audio dari MP4 sumber.");
-   const originalStream=capture.call(video);
-   const audioTracks=originalStream.getAudioTracks();
-   if(!audioTracks.length)throw new Error("Audio pada MP4 sumber tidak ditemukan. File asli tidak diubah.");
-   mediaStream=canvasStream;audioTracks.forEach(track=>mediaStream!.addTrack(track));
+   if(!capture)throw new Error("Browser tidak mendukung pengambilan frame background.");
+   sourceVideoStream=capture.call(video);
+   if(!sourceVideoStream.getVideoTracks().length)throw new Error("Track video background tidak ditemukan.");
+   mediaStream=canvasStream;
+   audioContext=new AudioContext();
+   const audioSource=audioContext.createMediaElementSource(audio);
+   const audioDestination=audioContext.createMediaStreamDestination();
+   audioSource.connect(audioDestination);
+   audioDestination.stream.getAudioTracks().forEach(track=>mediaStream!.addTrack(track));
    const mimeType=[
      "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
      "video/mp4",
@@ -114,32 +135,36 @@ export default function ShortsPage(){
     wrapped.forEach((line,index)=>ctx.fillText(line,540,startY+index*lineHeight,maxWidth));ctx.restore();
     ctx.save();ctx.font="600 30px Arial,sans-serif";ctx.fillStyle="rgba(255,255,255,.8)";ctx.textAlign="center";ctx.fillText("KUBANG KATA",540,1780);ctx.restore();
    };
-   video.pause();video.currentTime=0;
-   await video.play();
+   video.pause();video.currentTime=0;audio.pause();audio.currentTime=0;
+   await audioContext.resume();
    recorder.start(1000);
-   let startedAt=0;let raf=0;
-   const frame=(now:number)=>{if(!video)return;if(!startedAt)startedAt=now;paint();const elapsed=(now-startedAt)/1000;if(elapsed<duration)raf=requestAnimationFrame(frame);else{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();}};
+   await Promise.all([video.play(),audio.play()]);
+   let startedAt=performance.now();let raf=0;
+   const stopRecording=()=>{if(recorder.state==="recording")recorder.stop();};
+   audio.onended=stopRecording;
+   const frame=(now:number)=>{if(!video)return;paint();const elapsed=(now-startedAt)/1000;if(elapsed<duration)raf=requestAnimationFrame(frame);else{cancelAnimationFrame(raf);stopRecording();}};
    raf=requestAnimationFrame(frame);
-   watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);if(recorder.state==="recording")recorder.stop();},(duration+5)*1000);
+   watchdog=window.setTimeout(()=>{cancelAnimationFrame(raf);stopRecording();},(duration+5)*1000);
    const recorded=await stopped;if(watchdog!==null){clearTimeout(watchdog);watchdog=null;}
-   video.pause();originalStream.getTracks().forEach(t=>t.stop());canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
+   video.pause();audio.pause();sourceVideoStream.getTracks().forEach(t=>t.stop());canvasStream.getTracks().forEach(t=>t.stop());mediaStream=null;
+   if(audioContext&&audioContext.state!=="closed"){await audioContext.close();audioContext=null;}
    if(!recorded.size)throw new Error("Hasil render kosong.");
    let mp4:Blob;
    if(mimeType.startsWith("video/mp4"))mp4=new Blob([recorded],{type:"video/mp4"});
    else{
-    setError("Teks selesai direkam. Mengonversi ke MP4...");
+    setError("Perekaman selesai. Mengonversi video dan MP3 ke MP4...");
     const {createFFmpeg,fetchFile}=await import("@ffmpeg/ffmpeg");
     const ffmpeg=createFFmpeg({log:false,mainName:"main",corePath:"https://unpkg.com/@ffmpeg/core-st@0.11.1/dist/ffmpeg-core.js"});
     try{await ffmpeg.load();ffmpeg.FS("writeFile","source.webm",await fetchFile(recorded));await ffmpeg.run("-y","-i","source.webm","-t",String(duration),"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k","-movflags","+faststart","render-text.mp4");const data=ffmpeg.FS("readFile","render-text.mp4");if(!data.length)throw new Error("Konversi tidak menghasilkan MP4.");mp4=new Blob([new Uint8Array(data).buffer as ArrayBuffer],{type:"video/mp4"});}finally{ffmpeg.exit();}
    }
    const validationUrl=URL.createObjectURL(mp4);
-    try{
-     const check=document.createElement("video");check.preload="metadata";check.src=validationUrl;
-     await new Promise<void>((resolve,reject)=>{check.onloadedmetadata=()=>resolve();check.onerror=()=>reject(new Error("MP4 hasil render tidak dapat dibaca."));});
-     if(check.videoWidth<=0||!Number.isFinite(check.duration)||check.duration<Math.max(1,duration*.8))throw new Error("Hasil render tidak lengkap: durasi/video tidak sesuai sumber. MP4 asli tidak diganti.");
-     check.removeAttribute("src");check.load();
-    }finally{URL.revokeObjectURL(validationUrl);}
-    const newPath=auth.user.id+"/"+row.id+"-text-"+crypto.randomUUID()+".mp4";
+   try{
+    const check=document.createElement("video");check.preload="metadata";check.src=validationUrl;
+    await new Promise<void>((resolve,reject)=>{check.onloadedmetadata=()=>resolve();check.onerror=()=>reject(new Error("MP4 hasil render tidak dapat dibaca."));});
+    if(check.videoWidth<=0||!Number.isFinite(check.duration)||check.duration<Math.max(1,duration*.8))throw new Error("Hasil render tidak lengkap: durasi/video tidak sesuai durasi MP3 asli. MP4 asli tidak diganti.");
+    check.removeAttribute("src");check.load();
+   }finally{URL.revokeObjectURL(validationUrl);}
+   const newPath=auth.user.id+"/"+row.id+"-text-"+crypto.randomUUID()+".mp4";
    const {error:uploadError}=await db.storage.from("short-videos").upload(newPath,mp4,{contentType:"video/mp4",cacheControl:"3600",upsert:false});
    if(uploadError)throw uploadError;
    const {error:updateError}=await db.from("shorts").update({video_url:newPath,notes:quote,updated_at:new Date().toISOString()}).eq("id",row.id);
@@ -148,11 +173,10 @@ export default function ShortsPage(){
    const {data:signed}=await db.storage.from("short-videos").createSignedUrl(newPath,3600);
    setRows(old=>old.map(item=>item.id===row.id?{...item,video_url:newPath,notes:quote}:item));
    if(signed?.signedUrl)setUrls(old=>({...old,[row.id]:signed.signedUrl}));
-   setError("Berhasil! Teks kata bijak sudah dirender ke MP4. File lama diganti setelah MP4 baru tersimpan.");
+   setError("Berhasil! Kata bijak tampil di video, MP3 asli menjadi audio utama, dan background di-loop sampai durasi musik selesai.");
   }catch(err){setError("Render teks gagal: "+(err instanceof Error?err.message:"Terjadi kesalahan.")+" MP4 asli tetap dipertahankan.");}
-  finally{if(watchdog!==null)clearTimeout(watchdog);if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());if(video){video.pause();video.removeAttribute("src");video.load();}setBusy("");}
+  finally{if(watchdog!==null)clearTimeout(watchdog);if(mediaStream)mediaStream.getTracks().forEach(t=>t.stop());if(sourceVideoStream)sourceVideoStream.getTracks().forEach(t=>t.stop());if(audioContext&&audioContext.state!=="closed")await audioContext.close();if(video){video.pause();video.removeAttribute("src");video.load();}if(audio){audio.pause();audio.removeAttribute("src");audio.load();}setBusy("");}
  }
-
  async function saveSchedule(id:string){
   const db=supabase();if(!db)return;const value=scheduleDrafts[id]||"";const row=rows.find(item=>item.id===id);if(!row)return;
   const scheduledAt=value?new Date(value).toISOString():null;
