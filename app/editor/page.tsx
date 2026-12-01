@@ -29,6 +29,7 @@ export default function EditorPage() {
   const [bankLoading, setBankLoading] = useState(false);
   const [bankImporting, setBankImporting] = useState(false);
   const [bankStatus, setBankStatus] = useState("");
+  const [selectedBankItem, setSelectedBankItem] = useState<{id:string;background_path:string|null;music_path:string|null}|null>(null);
   const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -96,9 +97,10 @@ export default function EditorPage() {
       if (music.error) throw music.error;
       if (!bg.data || !music.data) throw new Error("File background atau musik tidak ditemukan.");
       setQuotes(item.quote_text || "");
+      setSelectedBankItem({ id: item.id, background_path: item.background_path, music_path: item.music_path });
       setBackgroundFile(new File([bg.data], item.background_name || item.background_path.split("/").pop() || "background.mp4", { type: bg.data.type || "video/mp4" }));
       setMusicFile(new File([music.data], item.music_name || item.music_path.split("/").pop() || "musik.mp3", { type: music.data.type || "audio/mpeg" }));
-      setBankStatus("Bahan berhasil diambil. Durasi dan pengaturan editor tetap seperti semula. Draft Bank Short tidak dihapus.");
+      setBankStatus("Bahan berhasil diambil. Draft akan dihapus dari Bank Short setelah MP4 berhasil tersimpan di Daftar Short.");
       setBankPickerOpen(false);
     } catch (error) {
       setBankStatus(error instanceof Error ? error.message : "Gagal mengambil draft Bank Short.");
@@ -366,7 +368,24 @@ export default function EditorPage() {
           throw insertError;
         }
         setSavedShortId(row.id);
-        setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, dan tag sudah tersimpan di Daftar Short.");
+        let bankCleanupMessage = "";
+        if (selectedBankItem) {
+          const { error: bankDeleteError } = await supabase.from("bank_short_items")
+            .delete()
+            .eq("id", selectedBankItem.id);
+          if (bankDeleteError) {
+            bankCleanupMessage = " Namun draft Bank Short belum terhapus: " + bankDeleteError.message;
+          } else {
+            setBankItems((items) => items.filter((item) => item.id !== selectedBankItem.id));
+            const assetPaths = [selectedBankItem.background_path, selectedBankItem.music_path].filter((path): path is string => Boolean(path));
+            if (assetPaths.length) {
+              const { error: assetDeleteError } = await supabase.storage.from("bank-short-assets").remove(assetPaths);
+              if (assetDeleteError) bankCleanupMessage = " Draft sudah dihapus dari daftar Bank Short, tetapi file aset lama belum seluruhnya terhapus.";
+            }
+            setSelectedBankItem(null);
+          }
+        }
+        setSaveStatus("Selesai! Video, judul, deskripsi, hashtag, dan tag sudah tersimpan di Daftar Short." + bankCleanupMessage);
       } catch (saveError) {
         const message = saveError instanceof Error ? saveError.message : "Gagal menyimpan video ke Supabase.";
         setSaveStatus("GAGAL — MP4 sudah siap diunduh, tetapi belum masuk Daftar Short. " + message);
